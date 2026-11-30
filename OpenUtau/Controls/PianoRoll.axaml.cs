@@ -357,6 +357,15 @@ namespace OpenUtau.App.Controls {
             }
         }
 
+        async void OnTuningMenuButton(object? sender, RoutedEventArgs args) {
+            var dialog = new TuningManagerDialog();
+            await dialog.ShowDialog(RootWindow);
+            DocManager.Inst.ExecuteCmd(new ValidateProjectNotification());
+            DocManager.Inst.ExecuteCmd(new WaveformReadyNotification());
+            MessageBus.Current.SendMessage(new TracksRefreshEvent());
+            RootWindow.Activate();
+        }
+
         async void OnMenuSingers(object sender, RoutedEventArgs args) {
             if (MainWindow != null) {
                 await MainWindow.OpenSingersWindowAsync();
@@ -2134,7 +2143,7 @@ namespace OpenUtau.App.Controls {
                         double y = 0;
                         if (!notesVm.Selection.IsEmpty) {
                             x = (notesVm.Selection.Head!.position - notesVm.TickOffset) / notesVm.ViewportTicks;
-                            y = (ViewConstants.MaxTone - 1 - notesVm.Selection.Head.tone - notesVm.TrackOffset) / notesVm.ViewportTracks;
+                            y = (notesVm.NoteRow(notesVm.Selection.Head) - notesVm.TrackOffset) / notesVm.ViewportTracks;
                         } else if (notesVm.TickOffset != 0) {
                             x = 0.5;
                             y = 0.5;
@@ -2150,7 +2159,7 @@ namespace OpenUtau.App.Controls {
                         double y = 0;
                         if (!notesVm.Selection.IsEmpty) {
                             x = (notesVm.Selection.Head!.position - notesVm.TickOffset) / notesVm.ViewportTicks;
-                            y = (ViewConstants.MaxTone - 1 - notesVm.Selection.Head.tone - notesVm.TrackOffset) / notesVm.ViewportTracks;
+                            y = (notesVm.NoteRow(notesVm.Selection.Head) - notesVm.TrackOffset) / notesVm.ViewportTracks;
                         } else if (notesVm.TickOffset != 0) {
                             x = 0.5;
                             y = 0.5;

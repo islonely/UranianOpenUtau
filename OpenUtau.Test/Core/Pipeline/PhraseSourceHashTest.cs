@@ -200,10 +200,10 @@ namespace OpenUtau.Core.Pipeline {
         // Recorded against the original live-document RenderPhrase.FromPart
         // implementation, before the snapshot migration.
         const string GoldenHashes =
-            "p 421f4de410612c9f dad0a5c0a538bf0d 960 1920\n" +
+            "p 421f4de410612c9f 4fa328a17ebe9bfb 960 1920\n" +
             "h 4b02f6dc1b7b8bc0 0 480\n" +
             "h 2c4217fa2a280880 480 960\n" +
-            "p e396531782f1541c 28f9028f145623b8 2160 2880\n" +
+            "p e396531782f1541c 028ef2ccc2e74a09 2160 2880\n" +
             "h 0838e47bf75d4e71 0 480\n" +
             "h 5841af07ae5785eb 480 720";
 

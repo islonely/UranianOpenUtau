@@ -59,6 +59,10 @@
                          TrackHeight="{Binding TrackHeight}"
                          TrackOffset="{Binding TrackOffset}"
                          Key="{Binding Key}"
+                         Axis="{Binding PitchAxis}"
+                         Scale="{Binding ActiveScale}"
+                         ScaleTonic="{Binding ScaleTonic}"
+                         HighlightScale="{Binding ScaleHighlighting}"
                          PointerWheelChanged="KeyboardPointerWheelChanged"
                          PointerPressed="KeyboardPointerPressed"
                          PointerMoved="KeyboardPointerMoved"
@@ -124,7 +128,12 @@
                          DataContext="{Binding NotesViewModel}"
                          Bounds="{Binding Bounds, Mode=OneWayToSource}"
                          TrackHeight="{Binding TrackHeight}"
-                         TrackOffset="{Binding TrackOffset}" IsPianoRoll="True"/>
+                         TrackOffset="{Binding TrackOffset}"
+                         Axis="{Binding PitchAxis}"
+                         Scale="{Binding ActiveScale}"
+                         ScaleTonic="{Binding ScaleTonic}"
+                         HighlightScale="{Binding ScaleHighlighting}"
+                         IsPianoRoll="True"/>
       <c:TickBackground Grid.Row="2" Grid.RowSpan="2" Grid.Column="1" IsHitTestVisible="False"
                         Foreground="{DynamicResource TickLineBrush}"
                         Background="{DynamicResource TickLineBrushLow}"
@@ -537,6 +546,12 @@
                 <ContextMenu Name="KeyMenu" Classes="WithCommand" Placement="BottomEdgeAlignedLeft"
                              ItemsSource="{Binding NotesViewModel.Keys}" KeyDown="OnKeyKeyDown"/>
               </Button.ContextMenu>
+            </Button>
+            <Button Margin="0" Padding="4,1" Height="20" Background="Transparent" Click="OnTuningMenuButton"
+              IsVisible="{Binding NotesViewModel.UsesUranianGrid}"
+              ToolTip.Tip="Tuning systems">
+              <TextBlock Text="Tune" FontSize="10" FontFamily="monospace"
+                          Foreground="{DynamicResource SystemControlForegroundBaseHighBrush}"/>
             </Button>
             <ToggleButton Classes="toolbar" Margin="0" Padding="1" Height="20" Width="20" IsChecked="{Binding NotesViewModel.LivePitchNormal}"
                           IsVisible="{Binding NotesViewModel.IsDiffSinger}"

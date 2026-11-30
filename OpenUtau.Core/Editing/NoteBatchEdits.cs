@@ -24,6 +24,7 @@ namespace OpenUtau.Core.Editing {
             foreach (var note in notes) {
                 if (note.lyric != lyric && (note.Next == null || note.Next.position > note.End + 120)) {
                     var addNote = project.CreateNote(note.tone, note.End, 120);
+                    addNote.CopyPitchFrom(note, project.Tuning);
                     foreach (var exp in note.phonemeExpressions.OrderBy(exp => exp.index)) {
                         addNote.SetExpression(project, project.tracks[part.trackNo], exp.abbr, new float?[] { exp.value });
                     }
@@ -100,6 +101,7 @@ namespace OpenUtau.Core.Editing {
                         duration = note.position - note.Prev.End;
                     }
                     var addNote = project.CreateNote(note.tone, note.position - duration, duration);
+                    addNote.CopyPitchFrom(note, project.Tuning);
                     foreach (var exp in note.phonemeExpressions.Where(exp => exp.index == 0)) {
                         addNote.SetExpression(project, project.tracks[part.trackNo], exp.abbr, new float?[] { exp.value });
                     }
@@ -131,9 +133,13 @@ namespace OpenUtau.Core.Editing {
 
         public void Run(UProject project, UVoicePart part, List<UNote> selectedNotes, DocManager docManager) {
             var notes = selectedNotes.Count > 0 ? selectedNotes : part.notes.ToList();
+            int deltaSteps = deltaNoteNum;
+            if (project.UsesUranianGrid && Math.Abs(deltaNoteNum) == 12) {
+                deltaSteps = Math.Sign(deltaNoteNum) * project.Tuning.divisions;
+            }
             docManager.StartUndoGroup("command.batch.note", true);
             foreach (var note in notes) {
-                docManager.ExecuteCmd(new MoveNoteCommand(part, note, 0, deltaNoteNum));
+                docManager.ExecuteCmd(new MoveNoteCommand(part, note, 0, deltaSteps));
             }
             docManager.EndUndoGroup();
         }
@@ -212,7 +218,7 @@ namespace OpenUtau.Core.Editing {
             var currentNote = notes[0];
             foreach (var note in notes.Skip(1)) {
                 if (note.position == currentNote.position) {
-                    if (note.tone > currentNote.tone) {
+                    if (note.GetStep(project.Tuning) > currentNote.GetStep(project.Tuning)) {
                         docManager.ExecuteCmd(new RemoveNoteCommand(part, currentNote));
                         currentNote = note;
                     } else {

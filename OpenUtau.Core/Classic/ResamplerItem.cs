@@ -35,6 +35,7 @@ namespace OpenUtau.Classic {
 
         public double tempo;
         public int[] pitches;
+        public float[] exactPitches;
         public float[]? tension;
         public float[]? breathiness;
         public float[]? voicing;
@@ -81,6 +82,7 @@ namespace OpenUtau.Classic {
             int pitchCount = (int)Math.Ceiling(MusicMath.TempoMsToTick(tempo, pitchCountMs) / 5.0);
             pitchCount = Math.Max(pitchCount, 0);
             pitches = new int[pitchCount];
+            exactPitches = new float[pitchCount];
 
             var phrasePitchStartMs = phrase.positionMs - phrase.leadingMs;
             var phrasePitchStartTick = (int)Math.Floor(phrase.timeAxis.MsPosToNonExactTickPos(phrasePitchStartMs));
@@ -115,7 +117,9 @@ namespace OpenUtau.Classic {
 
                 double Lerp(float[] curve) => curve[sampleStart] + (curve[sampleEnd] - curve[sampleStart]) * sampleAlpha;
 
-                pitches[i] = (int)Math.Round(Lerp(phrase.pitches) - phone.tone * 100);
+                double exactPitch = Lerp(phrase.pitches) - phone.tone * 100;
+                exactPitches[i] = (float)exactPitch;
+                pitches[i] = (int)Math.Round(exactPitch);
                 if (tension != null) tension[i] = (float)Lerp(phrase.tension!);
                 if (breathiness != null) breathiness[i] = (float)Lerp(phrase.breathiness!);
                 if (voicing != null) voicing[i] = (float)Lerp(phrase.voicing!);
@@ -166,6 +170,9 @@ namespace OpenUtau.Classic {
 
                     writer.Write(tempo);
                     foreach (int pitch in pitches) {
+                        writer.Write(pitch);
+                    }
+                    foreach (float pitch in exactPitches) {
                         writer.Write(pitch);
                     }
                     foreach (var curve in new[] { tension, breathiness, voicing, gender, growl }) {

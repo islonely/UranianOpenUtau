@@ -95,6 +95,7 @@ namespace OpenUtau.Core {
         public string PrefsFilePath => Path.Combine(DataPath, "prefs.json");
         public string ThemesPath => Path.Combine(DataPath, "Themes");
         public string NotePresetsFilePath => Path.Combine(DataPath, "notepresets.json");
+        public string TuningsFilePath => Path.Combine(DataPath, "tunings.json");
         public string BackupsPath => Path.Combine(DataPath, "Backups");
 
         public List<string> SingersPaths {

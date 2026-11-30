@@ -1,7 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using OpenUtau.Core.Tuning;
 using OpenUtau.Core.Util;
+using Serilog;
 using SharpCompress;
 using YamlDotNet.Serialization;
 
@@ -54,6 +56,47 @@ namespace OpenUtau.Core.Ustx {
         /// <summary>The default graph id for each renderer; tracks can override it.</summary>
         public Dictionary<string, string>? defaultExpressionGraphs;
         public int key = 0;//Music key of the project, 0 = C, 1 = C#, 2 = D, ..., 11 = B
+
+        /// <summary>
+        /// Snapshot of the project's tuning system. Null means standard 12-EDO.
+        /// The library is a preset store; this snapshot is authoritative.
+        /// </summary>
+        public UTuningConfig? tuningSnapshot;
+        public string? tuningSystemId;
+        public List<UScale>? scaleSnapshots;
+        public string? activeScaleId;
+        public int? tonicPitchIndex;
+        public bool scaleHighlighting = true;
+
+        [YamlIgnore] private UTuningConfig? standardTuningCache;
+
+        [YamlIgnore]
+        public UTuningConfig Tuning {
+            get {
+                if (tuningSnapshot != null) {
+                    return tuningSnapshot;
+                }
+                return standardTuningCache ??= UTuningConfig.CreateStandardTwelveEdo();
+            }
+        }
+
+        [YamlIgnore] public bool UsesUranianGrid => !Tuning.IsStandardTwelveEdo;
+
+        [YamlIgnore]
+        public UScale? ActiveScale {
+            get {
+                if (scaleSnapshots == null || scaleSnapshots.Count == 0) {
+                    return null;
+                }
+                var scale = scaleSnapshots.FirstOrDefault(scale => scale.id == activeScaleId)
+                    ?? scaleSnapshots.FirstOrDefault();
+                return scale != null && scale.divisions == Tuning.divisions ? scale : null;
+            }
+        }
+
+        [YamlIgnore]
+        public int EffectiveTonicPitchIndex =>
+            tonicPitchIndex ?? ActiveScale?.defaultTonic ?? Tuning.referencePitchIndex;
         public List<UTimeSignature> timeSignatures;
         public List<UTempo> tempos;
         public List<UTrack> tracks;
@@ -132,12 +175,16 @@ namespace OpenUtau.Core.Ustx {
             var shape = NotePresets.Default.DefaultPitchShape;
             note.pitch.AddPoint(new PitchPoint(start, 0, shape));
             note.pitch.AddPoint(new PitchPoint(start + length, 0, shape));
+            note.placedTuning = UTuningStamp.From(Tuning);
             return note;
         }
 
         public UNote CreateNote(int noteNum, int posTick, int durTick) {
             var note = CreateNote();
             note.tone = noteNum;
+            note.SetStep(Tuning, Tuning.NearestStepForSemitone(noteNum));
+            note.SyncTuning(Tuning);
+            note.placedTuning = UTuningStamp.From(Tuning);
             note.position = posTick;
             note.duration = durTick;
             return note;
@@ -177,6 +224,13 @@ namespace OpenUtau.Core.Ustx {
             project.defaultExpressionGraphs = defaultExpressionGraphs == null
                 ? null
                 : new Dictionary<string, string>(defaultExpressionGraphs);
+            project.tuningSystemId = tuningSystemId;
+            project.tuningSnapshot = tuningSnapshot?.Clone();
+            project.scaleSnapshots = scaleSnapshots?.Select(scale => scale.Clone()).ToList();
+            project.activeScaleId = activeScaleId;
+            project.tonicPitchIndex = tonicPitchIndex;
+            project.scaleHighlighting = scaleHighlighting;
+            project.key = key;
             return project;
         }
 
@@ -186,6 +240,14 @@ namespace OpenUtau.Core.Ustx {
         }
 
         public void AfterLoad() {
+            if (tuningSnapshot != null) {
+                var issues = tuningSnapshot.Validate();
+                if (issues.Count > 0) {
+                    Log.Warning($"Invalid tuning snapshot; falling back to 12-EDO: {string.Join(" ", issues)}");
+                    tuningSnapshot = null;
+                    tuningSystemId = null;
+                }
+            }
             foreach (var track in tracks) {
                 track.AfterLoad(this);
             }

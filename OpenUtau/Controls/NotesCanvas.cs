@@ -562,9 +562,23 @@ namespace OpenUtau.App.Controls {
                 }
             }
             // apply the transparent/greyed-out brush if an error was found
-            var brush = selectedNotes.Contains(note)
-                ? (hasError ? ThemeManager.AccentBrush3Semi : ThemeManager.AccentBrush2)
-                : (hasError ? ThemeManager.NeutralAccentBrushSemi : ThemeManager.AccentBrush1);
+            var project = viewModel.Project;
+            bool foreign = note.IsForeign(project.Tuning);
+            bool invalid = note.PitchInvalidForTuning;
+            IBrush brush;
+            if (selectedNotes.Contains(note)) {
+                brush = hasError ? ThemeManager.AccentBrush3Semi : ThemeManager.AccentBrush2;
+            } else if (hasError) {
+                brush = ThemeManager.NeutralAccentBrushSemi;
+            } else if (foreign || invalid) {
+                brush = new SolidColorBrush(Color.FromRgb(96, 96, 100));
+            } else if (project.UsesUranianGrid) {
+                int row = Math.Clamp(viewModel.NoteRow(note), 0, viewModel.TrackCount - 1);
+                var color = viewModel.PitchAxis.ColorForRow(row);
+                brush = new SolidColorBrush(Color.FromRgb(color.R, color.G, color.B));
+            } else {
+                brush = ThemeManager.AccentBrush1;
+            }
             if (!selectedNotes.Contains(note)) {
                 float highlight = ShowPlaybackNoteHighlight
                     ? (note == activePlaybackNote ? activeHighlight : note == fadingPlaybackNote ? fadingHighlight : 0)
@@ -574,6 +588,9 @@ namespace OpenUtau.App.Controls {
                 }
             }
             context.DrawRectangle(brush, null, new Rect(leftTop, rightBottom), 2, 2);
+            if (foreign || invalid) {
+                DrawForeignBadge(context, leftTop, size, invalid);
+            }
             if (Preferences.Default.NoteHoverGlow) {
                 DrawHoverGlow(context, leftTop, size, 2, brush, GetHoverGlow(note));
             }
@@ -652,18 +669,24 @@ namespace OpenUtau.App.Controls {
             }
             string displayLyric = note.lyric;
             int txtsize = 12;
-            var textLayout = TextLayoutCache.Get(displayLyric, Brushes.White, txtsize,
+            IBrush lyricBrush = Brushes.White;
+            if (project.UsesUranianGrid && !selectedNotes.Contains(note) && !hasError && !foreign && !invalid) {
+                int row = Math.Clamp(viewModel.NoteRow(note), 0, viewModel.TrackCount - 1);
+                var color = viewModel.PitchAxis.ColorForRow(row);
+                lyricBrush = new SolidColorBrush(Color.FromRgb(color.TextR, color.TextG, color.TextB));
+            }
+            var textLayout = TextLayoutCache.Get(displayLyric, lyricBrush, txtsize,
                 useUiFont: Preferences.Default.UseUiFontForNotes);
             if (txtsize > size.Height) {
                 return;
             }
             if (textLayout.Height + 5 < size.Height) {
                 txtsize = (int)(12 * (size.Height / textLayout.Height));
-                textLayout = TextLayoutCache.Get(displayLyric, Brushes.White, txtsize,
+                textLayout = TextLayoutCache.Get(displayLyric, lyricBrush, txtsize,
                     useUiFont: Preferences.Default.UseUiFontForNotes);            }
             if (textLayout.Width + 5 > size.Width) {
                 displayLyric = displayLyric[0] + "..";
-                textLayout = TextLayoutCache.Get(displayLyric, Brushes.White, txtsize,
+                textLayout = TextLayoutCache.Get(displayLyric, lyricBrush, txtsize,
                     useUiFont: Preferences.Default.UseUiFontForNotes);
                 if (textLayout.Width + 5 > size.Width) {
                     return;
@@ -674,6 +697,27 @@ namespace OpenUtau.App.Controls {
             using (var state = context.PushTransform(Matrix.CreateTranslation(textPosition.X, textPosition.Y))) {
                 textLayout.Draw(context, new Point());
             }
+        }
+
+        private void DrawForeignBadge(DrawingContext context, Point leftTop, Size size, bool invalid) {
+            double width = Math.Min(12, Math.Max(6, size.Width - 2));
+            double height = Math.Min(12, Math.Max(6, size.Height - 2));
+            if (width < 4 || height < 4) {
+                return;
+            }
+            double x = leftTop.X + Math.Max(1, size.Width - width - 2);
+            double y = leftTop.Y + 2;
+            var geometry = new StreamGeometry();
+            using (var ctx = geometry.Open()) {
+                ctx.BeginFigure(new Point(x, y + height), true);
+                ctx.LineTo(new Point(x + width, y + height));
+                ctx.LineTo(new Point(x + width / 2, y));
+                ctx.EndFigure(true);
+            }
+            var brush = new SolidColorBrush(invalid
+                ? Color.FromRgb(220, 38, 38)
+                : Color.FromRgb(245, 158, 11));
+            context.DrawGeometry(brush, null, geometry);
         }
 
         private void RenderGhostNote(UNote note, NotesViewModel viewModel, DrawingContext context, int partOffset, IBrush brush) {

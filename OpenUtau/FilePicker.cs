@@ -103,9 +103,9 @@ namespace OpenUtau.App {
 
         public async static Task<string?> OpenFileAboutProject(
             Window window, string titleKey, params FilePickerFileType[] types) {
-            var path = await OpenFile(window, titleKey, Preferences.Default.RecentOpenProjectDirectory, types);
+            var path = await OpenFile(window, titleKey, SafeProjectDirectory(), types);
             var dir = Path.GetDirectoryName(path);
-            if (dir != null) {
+            if (dir != null && IsWritableDirectory(dir)) {
                 Preferences.Default.RecentOpenProjectDirectory = dir;
                 Preferences.Save();
             }
@@ -171,10 +171,10 @@ namespace OpenUtau.App {
 
         public async static Task<string[]?> OpenFilesAboutProject(
                 Window window, string titleKey, params FilePickerFileType[] types) {
-            var result = await OpenFiles(window, titleKey, Preferences.Default.RecentOpenProjectDirectory, types);
+            var result = await OpenFiles(window, titleKey, SafeProjectDirectory(), types);
             if (result != null) {
                 var dir = Path.GetDirectoryName(result.FirstOrDefault());
-                if (dir != null) {
+                if (dir != null && IsWritableDirectory(dir)) {
                     Preferences.Default.RecentOpenProjectDirectory = dir;
                     Preferences.Save();
                 }
@@ -232,14 +232,48 @@ namespace OpenUtau.App {
 
         public async static Task<string?> SaveFileAboutProject
             (Window window, string titleKey, params FilePickerFileType[] types) {
-            var path = await SaveFile(window, titleKey, Preferences.Default.RecentOpenProjectDirectory, 
-                Path.GetFileName(Path.ChangeExtension(DocManager.Inst.Project.FilePath, null)), types);
+            string? suggestedName = string.IsNullOrEmpty(DocManager.Inst.Project.FilePath)
+                ? DocManager.Inst.Project.name
+                : Path.GetFileName(Path.ChangeExtension(DocManager.Inst.Project.FilePath, null));
+            var path = await SaveFile(window, titleKey, SafeProjectDirectory(),
+                suggestedName, types);
             var dir = Path.GetDirectoryName(path);
-            if (dir != null) {
+            if (dir != null && IsWritableDirectory(dir)) {
                 Preferences.Default.RecentOpenProjectDirectory = dir;
                 Preferences.Save();
             }
             return path;
+        }
+
+        /// <summary>
+        /// A writable start directory for project open/save dialogs. A stale or
+        /// read-only recent directory (for example "/" on macOS) is replaced by
+        /// the user's Documents folder, then the OpenUtau data directory.
+        /// </summary>
+        static string? SafeProjectDirectory() {
+            string? recent = Preferences.Default.RecentOpenProjectDirectory;
+            if (IsWritableDirectory(recent)) {
+                return recent;
+            }
+            string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            if (!string.IsNullOrEmpty(documents) && Directory.Exists(documents)) {
+                return documents;
+            }
+            return PathManager.Inst.DataPath;
+        }
+
+        static bool IsWritableDirectory(string? directory) {
+            if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory)) {
+                return false;
+            }
+            try {
+                string probe = Path.Combine(directory, $".openutau-write-test-{Guid.NewGuid():N}");
+                using (File.Create(probe)) { }
+                File.Delete(probe);
+                return true;
+            } catch {
+                return false;
+            }
         }
 
         public async static Task<string?> SaveFile

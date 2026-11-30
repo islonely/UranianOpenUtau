@@ -208,6 +208,7 @@ namespace OpenUtau.Core.Editing {
                         int splitPos = phonemeList[i].position;
 
                         var newNote = project.CreateNote(currentNote.tone, splitPos, currentNote.End - splitPos);
+                        newNote.CopyPitchFrom(currentNote, project.Tuning);
                         docManager.ExecuteCmd(new AddNoteCommand(part, newNote));
                         foreach (var exp in currentNote.phonemeExpressions.OrderBy(exp => exp.index)) {
                             docManager.ExecuteCmd(new SetNoteExpressionCommand(project, track, part, newNote, exp.abbr, new float?[] { exp.value }));

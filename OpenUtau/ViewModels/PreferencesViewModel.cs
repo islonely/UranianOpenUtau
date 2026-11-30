@@ -44,6 +44,7 @@ namespace OpenUtau.App.ViewModels {
         // Release channel index: 0 = stable, 1 = beta, 2 = alpha.
         [Reactive] public partial int Channel { get; set; }
         [Reactive] public partial bool PlaySineWhenNoSinger { get; set; }
+        [Reactive] public partial bool PlayForeignNotes { get; set; }
 
         // Playback
         private List<AudioOutputDevice>? audioOutputDevices;
@@ -255,6 +256,7 @@ namespace OpenUtau.App.ViewModels {
                 _ => 0
             };
             PlaySineWhenNoSinger = Preferences.Default.PlaySineWhenNoSinger;
+            PlayForeignNotes = Preferences.Default.PlayForeignNotes;
             LyricsHelper = LyricsHelpers.FirstOrDefault(option => option.klass.Equals(ActiveLyricsHelper.Inst.GetPreferred()));
             LyricsHelperBrackets = Preferences.Default.LyricsHelperBrackets;
             RenderStatusInTrackBar = Preferences.Default.RenderStatusInTrackBar;
@@ -445,6 +447,12 @@ namespace OpenUtau.App.ViewModels {
             });
             PersistOn(this.WhenAnyValue(vm => vm.PlaySineWhenNoSinger), playSine => {
                 Preferences.Default.PlaySineWhenNoSinger = playSine;
+                DocManager.Inst.ExecuteCmd(new ValidateProjectNotification());
+                DocManager.Inst.ExecuteCmd(new WaveformReadyNotification());
+                MessageBus.Current.SendMessage(new TracksRefreshEvent());
+            });
+            PersistOn(this.WhenAnyValue(vm => vm.PlayForeignNotes), playForeign => {
+                Preferences.Default.PlayForeignNotes = playForeign;
                 DocManager.Inst.ExecuteCmd(new ValidateProjectNotification());
                 DocManager.Inst.ExecuteCmd(new WaveformReadyNotification());
                 MessageBus.Current.SendMessage(new TracksRefreshEvent());

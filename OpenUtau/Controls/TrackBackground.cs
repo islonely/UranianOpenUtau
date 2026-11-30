@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Controls.Primitives;
 using Avalonia.Media;
 using OpenUtau.Core;
+using OpenUtau.Core.Tuning;
 using OpenUtau.Core.Util;
 using ReactiveUI;
 using ReactiveUI.Primitives;
@@ -36,6 +37,26 @@ namespace OpenUtau.App.Controls {
                 nameof(Key),
                 o => o.Key,
                 (o, v) => o.Key = v);
+        public static readonly DirectProperty<TrackBackground, UPitchAxis?> AxisProperty =
+            AvaloniaProperty.RegisterDirect<TrackBackground, UPitchAxis?>(
+                nameof(Axis),
+                o => o.Axis,
+                (o, v) => o.Axis = v);
+        public static readonly DirectProperty<TrackBackground, UScale?> ScaleProperty =
+            AvaloniaProperty.RegisterDirect<TrackBackground, UScale?>(
+                nameof(Scale),
+                o => o.Scale,
+                (o, v) => o.Scale = v);
+        public static readonly DirectProperty<TrackBackground, int> ScaleTonicProperty =
+            AvaloniaProperty.RegisterDirect<TrackBackground, int>(
+                nameof(ScaleTonic),
+                o => o.ScaleTonic,
+                (o, v) => o.ScaleTonic = v);
+        public static readonly DirectProperty<TrackBackground, bool> HighlightScaleProperty =
+            AvaloniaProperty.RegisterDirect<TrackBackground, bool>(
+                nameof(HighlightScale),
+                o => o.HighlightScale,
+                (o, v) => o.HighlightScale = v);
 
         public double TrackHeight {
             get => _trackHeight;
@@ -57,12 +78,32 @@ namespace OpenUtau.App.Controls {
             get => _key;
             set => SetAndRaise(KeyProperty, ref _key, value);
         }
+        public UPitchAxis? Axis {
+            get => _axis;
+            set => SetAndRaise(AxisProperty, ref _axis, value);
+        }
+        public UScale? Scale {
+            get => _scale;
+            set => SetAndRaise(ScaleProperty, ref _scale, value);
+        }
+        public int ScaleTonic {
+            get => _scaleTonic;
+            set => SetAndRaise(ScaleTonicProperty, ref _scaleTonic, value);
+        }
+        public bool HighlightScale {
+            get => _highlightScale;
+            set => SetAndRaise(HighlightScaleProperty, ref _highlightScale, value);
+        }
 
         private double _trackHeight;
         private double _trackOffset;
         private bool _isPianoRoll;
         private bool _isKeyboard;
         private int _key;
+        private UPitchAxis? _axis;
+        private UScale? _scale;
+        private int _scaleTonic;
+        private bool _highlightScale;
 
         public TrackBackground() {
             MessageBus.Current.Listen<ThemeChangedEvent>()
@@ -74,7 +115,11 @@ namespace OpenUtau.App.Controls {
             if (change.Property == TrackHeightProperty ||
                 change.Property == TrackOffsetProperty ||
                 change.Property == ForegroundProperty ||
-                change.Property == KeyProperty) {
+                change.Property == KeyProperty ||
+                change.Property == AxisProperty ||
+                change.Property == ScaleProperty ||
+                change.Property == ScaleTonicProperty ||
+                change.Property == HighlightScaleProperty) {
                 InvalidateVisual();
             }
         }
@@ -85,6 +130,10 @@ namespace OpenUtau.App.Controls {
 
         public override void Render(DrawingContext context) {
             if (TrackHeight == 0) {
+                return;
+            }
+            if (Axis != null) {
+                RenderUranian(context, Axis);
                 return;
             }
             int track = (int)TrackOffset;
@@ -131,6 +180,58 @@ namespace OpenUtau.App.Controls {
                         degreeTextLayout.Draw(context, new Point());
                     }
                 }
+                track++;
+                top += TrackHeight;
+            }
+        }
+
+        private void RenderUranian(DrawingContext context, UPitchAxis axis) {
+            int track = (int)TrackOffset;
+            double top = TrackHeight * (track - TrackOffset);
+            while (top < Bounds.Height && track < axis.RowCount) {
+                int pitchIndex = axis.PitchIndexForRow(track);
+                int period = axis.PeriodForRow(track);
+                int step = axis.StepForRow(track);
+                bool inScale = Scale == null || !HighlightScale || Scale.Contains(pitchIndex, ScaleTonic);
+                var color = axis.ColorForRow(track);
+                byte alpha = IsKeyboard
+                    ? (byte)(inScale ? 210 : 70)
+                    : (byte)(inScale ? 34 : 14);
+                var rowBrush = new SolidColorBrush(Color.FromArgb(alpha, color.R, color.G, color.B));
+                context.DrawRectangle(rowBrush, null, new Rect(0, (int)top, Bounds.Width, TrackHeight));
+
+                if (pitchIndex == 0) {
+                    var pen = new Pen(ThemeManager.CenterKeyBrush, 2);
+                    double boundary = top + TrackHeight;
+                    context.DrawLine(pen, new Point(0, (int)boundary), new Point(Bounds.Width, (int)boundary));
+                }
+                if (step == 0) {
+                    var pen = new Pen(ThemeManager.CenterKeyBrush, 1);
+                    context.DrawLine(pen, new Point(0, (int)top), new Point(Bounds.Width, (int)top));
+                }
+
+                if (IsKeyboard && TrackHeight >= 12) {
+                    var textBrush = new SolidColorBrush(Color.FromRgb(color.TextR, color.TextG, color.TextB));
+                    string primary = axis.IsTwelveEdo
+                        ? axis.ConventionalNameForRow(track) ?? axis.LabelForRow(track)
+                        : $"{axis.LabelForRow(track)} {axis.DegreeNumberForRow(track, ScaleTonic)}";
+                    string register = axis.IsTwelveEdo ? string.Empty : $"R{period}";
+                    var primaryLayout = TextLayoutCache.Get(primary, textBrush, 12);
+                    var primaryPosition = new Point(
+                        Bounds.Width - 4 - (int)primaryLayout.Width,
+                        (int)(top + (TrackHeight - primaryLayout.Height) / 2));
+                    using (var state = context.PushTransform(Matrix.CreateTranslation(primaryPosition))) {
+                        primaryLayout.Draw(context, new Point());
+                    }
+                    if (!string.IsNullOrEmpty(register)) {
+                        var registerLayout = TextLayoutCache.Get(register, textBrush, 12);
+                        var registerPosition = new Point(4, (int)(top + (TrackHeight - registerLayout.Height) / 2));
+                        using (var state = context.PushTransform(Matrix.CreateTranslation(registerPosition))) {
+                            registerLayout.Draw(context, new Point());
+                        }
+                    }
+                }
+
                 track++;
                 top += TrackHeight;
             }

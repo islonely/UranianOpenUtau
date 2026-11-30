@@ -111,10 +111,11 @@ namespace OpenUtau.Core {
         public override string ToString() { return $"Move {Notes.Count()} notes"; }
         public override void Execute() {
             lock (Part) {
+                var tuning = DocManager.Inst.Project.Tuning;
                 foreach (UNote note in Notes) {
                     Part.notes.Remove(note);
                     note.position += DeltaPos;
-                    note.tone += DeltaNoteNum;
+                    note.TransposeSteps(tuning, DeltaNoteNum);
                     Part.notes.Add(note);
                 }
                 if (NewPartDuration > 0) {
@@ -124,10 +125,11 @@ namespace OpenUtau.Core {
         }
         public override void Unexecute() {
             lock (Part) {
+                var tuning = DocManager.Inst.Project.Tuning;
                 foreach (UNote note in Notes) {
                     Part.notes.Remove(note);
                     note.position -= DeltaPos;
-                    note.tone -= DeltaNoteNum;
+                    note.TransposeSteps(tuning, -DeltaNoteNum);
                     Part.notes.Add(note);
                 }
                 Part.Duration = OldPartDuration;

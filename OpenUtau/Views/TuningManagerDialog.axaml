@@ -1,0 +1,117 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="using:OpenUtau.App.ViewModels"
+        xmlns:tuning="using:OpenUtau.Core.Tuning"
+        mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="640"
+        x:DataType="vm:TuningManagerViewModel"
+        x:Class="OpenUtau.App.Views.TuningManagerDialog"
+        Icon="/Assets/open-utau.ico"
+        Title="Tuning Systems"
+        WindowStartupLocation="CenterScreen"
+        MinWidth="820" MinHeight="560" Width="900" Height="640">
+  <Grid Margin="{Binding $parent[Window].WindowDecorationMargin}" ColumnDefinitions="280,8,*">
+    <Grid Grid.Column="0" RowDefinitions="Auto,*,Auto" Margin="6">
+      <TextBlock Text="Tuning systems" FontWeight="Bold" Margin="0,0,0,6"/>
+      <ListBox Grid.Row="1" ItemsSource="{Binding Systems}" SelectedItem="{Binding SelectedSystem}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="tuning:UTuningSystem">
+            <StackPanel>
+              <TextBlock Text="{Binding DisplayName}"/>
+              <TextBlock Text="{Binding Divisions}" FontSize="11" Opacity="0.7"/>
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="4" Margin="0,6,0,0">
+        <Button Content="New" Click="OnNewSystem"/>
+        <Button Content="Duplicate" Click="OnDuplicateSystem"/>
+        <Button Content="Delete" Click="OnDeleteSystem" IsEnabled="{Binding CanDeleteSystem}"/>
+      </StackPanel>
+    </Grid>
+
+    <GridSplitter Grid.Column="1" Background="{DynamicResource SystemControlBackgroundAltHighBrush}"/>
+
+    <ScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <StackPanel Margin="12" Spacing="6">
+        <HeaderedContentControl Classes="groupbox" Header="Tuning definition">
+          <StackPanel Spacing="4">
+            <Grid ColumnDefinitions="180,12,*">
+              <TextBlock Text="Name" VerticalAlignment="Center"/>
+              <TextBox Grid.Column="2" Text="{Binding EditName}" IsEnabled="{Binding IsCoreEditable}"/>
+            </Grid>
+            <Grid ColumnDefinitions="180,12,80,12,*">
+              <TextBlock Text="Divisions" VerticalAlignment="Center"/>
+              <TextBox Grid.Column="2" Text="{Binding EditDivisions}" IsEnabled="{Binding IsCoreEditable}"/>
+              <ComboBox Grid.Column="4" SelectedIndex="{Binding EditModeIndex}" IsEnabled="{Binding IsCoreEditable}">
+                <ComboBoxItem Content="Period ratio"/>
+                <ComboBoxItem Content="Cents per step"/>
+              </ComboBox>
+            </Grid>
+            <Grid ColumnDefinitions="180,12,*">
+              <TextBlock Text="Period ratio" VerticalAlignment="Center"/>
+              <TextBox Grid.Column="2" Text="{Binding EditPeriodRatio}" IsEnabled="{Binding IsCoreEditable}"/>
+            </Grid>
+            <Grid ColumnDefinitions="180,12,*">
+              <TextBlock Text="Cents per step" VerticalAlignment="Center"/>
+              <TextBox Grid.Column="2" Text="{Binding EditStepCents}" IsEnabled="{Binding IsCoreEditable}"/>
+            </Grid>
+            <Grid ColumnDefinitions="180,12,80,12,80,12,*">
+              <TextBlock Text="Reference pitch" VerticalAlignment="Center"/>
+              <TextBox Grid.Column="2" Text="{Binding EditReferencePitchIndex}" IsEnabled="{Binding IsCoreEditable}"/>
+              <TextBlock Grid.Column="4" Text="Register" VerticalAlignment="Center"/>
+              <TextBox Grid.Column="6" Text="{Binding EditReferencePeriod}" IsEnabled="{Binding IsCoreEditable}"/>
+            </Grid>
+            <Grid ColumnDefinitions="180,12,*">
+              <TextBlock Text="Reference frequency (Hz)" VerticalAlignment="Center"/>
+              <TextBox Grid.Column="2" Text="{Binding EditReferenceFrequency}" IsEnabled="{Binding IsCoreEditable}"/>
+            </Grid>
+            <Grid ColumnDefinitions="180,12,*">
+              <TextBlock Text="Colour seed" VerticalAlignment="Center"/>
+              <TextBox Grid.Column="2" Text="{Binding EditColorSeed}" IsEnabled="{Binding IsCoreEditable}"/>
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,6,0,0">
+              <Button Content="Save tuning" Click="OnSaveSystem" IsEnabled="{Binding IsCoreEditable}"/>
+              <Button Content="Apply to project" Click="OnApplySystem"/>
+              <Button Content="Reset to built-in" Click="OnResetSystem" IsEnabled="{Binding CanResetSystem}"/>
+              <Button Content="Retune foreign notes" Click="OnRetuneForeignNotes"/>
+              <Button Content="Adopt foreign notes" Click="OnAdoptForeignNotes"/>
+            </StackPanel>
+            <TextBlock Text="{Binding Error}" Foreground="#d97706" TextWrapping="Wrap"/>
+          </StackPanel>
+        </HeaderedContentControl>
+
+        <HeaderedContentControl Classes="groupbox" Header="Scales (owned by this tuning system)">
+          <Grid RowDefinitions="120,Auto" ColumnDefinitions="*,8,320">
+            <ListBox Grid.Row="0" Grid.Column="0" ItemsSource="{Binding Scales}" SelectedItem="{Binding SelectedScale}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="tuning:UScale">
+                  <TextBlock Text="{Binding DisplayName}"/>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <StackPanel Grid.Row="0" Grid.Column="2" Spacing="4">
+              <TextBlock Text="Name"/>
+              <TextBox Text="{Binding EditScaleName}" IsEnabled="{Binding IsScaleEditable}"/>
+              <TextBlock Text="Interval pattern (wrap-inclusive, must total divisions)"/>
+              <TextBox Text="{Binding EditScalePattern}" IsEnabled="{Binding IsScaleEditable}"/>
+              <TextBlock Text="Default tonic pitch index"/>
+              <TextBox Text="{Binding EditScaleTonic}" IsEnabled="{Binding IsScaleEditable}"/>
+              <TextBlock Text="{Binding ScaleError}" Foreground="#d97706" TextWrapping="Wrap"/>
+            </StackPanel>
+            <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal" Spacing="4" Margin="0,6,0,0">
+              <Button Content="New scale" Click="OnNewScale"/>
+              <Button Content="Save scale" Click="OnSaveScale" IsEnabled="{Binding IsScaleEditable}"/>
+              <Button Content="Delete scale" Click="OnDeleteScale" IsEnabled="{Binding CanDeleteScale}"/>
+            </StackPanel>
+          </Grid>
+        </HeaderedContentControl>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6" Margin="0,8,0,0">
+          <Button Content="Close" Click="OnClose"/>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</Window>

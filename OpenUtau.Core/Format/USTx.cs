@@ -4,13 +4,14 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using OpenUtau.Classic;
+using OpenUtau.Core.Tuning;
 using OpenUtau.Core.Ustx;
 using OpenUtau.Core.Util;
 using Serilog;
 
 namespace OpenUtau.Core.Format {
     public class Ustx {
-        public static readonly Version kUstxVersion = new Version(0, 10);
+        public static readonly Version kUstxVersion = new Version(0, 11);
 
         public const string DYN = "dyn";
         public const string PITD = "pitd";
@@ -101,8 +102,21 @@ namespace OpenUtau.Core.Format {
         }
 
         public static UProject Create() {
+            return Create(UTuningLibrary.CreateDefault());
+        }
+
+        public static UProject Create(UTuningLibrary library) {
             UProject project = new UProject() { Saved = false };
             AddDefaultExpressions(project);
+            var defaultSystem = library.DefaultSystem();
+            var defaultScale = defaultSystem.PreferredScale();
+            project.tuningSystemId = defaultSystem.id;
+            project.tuningSnapshot = defaultSystem.config.Clone();
+            project.scaleSnapshots = defaultSystem.scales.Select(scale => scale.Clone()).ToList();
+            project.activeScaleId = defaultScale?.id;
+            project.tonicPitchIndex = defaultScale?.defaultTonic
+                ?? defaultSystem.config.referencePitchIndex;
+            project.scaleHighlighting = true;
             return project;
         }
 

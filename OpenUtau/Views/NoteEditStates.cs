@@ -18,29 +18,33 @@ namespace OpenUtau.App.Views {
     class KeyboardPlayState {
         private readonly TrackBackground element;
         private readonly PianoRollViewModel vm;
-        private int activeTone;
+        private int activeRow;
 
         public KeyboardPlayState(TrackBackground element, PianoRollViewModel vm) {
             this.element = element;
             this.vm = vm;
         }
+        double FrequencyAt(Point point) {
+            var notesVm = vm.NotesViewModel;
+            int row = Math.Clamp(notesVm.PointToRow(point), 0, notesVm.TrackCount - 1);
+            return notesVm.PitchAxis.FrequencyForRow(row);
+        }
         public void Begin(IPointer pointer, Point point) {
             pointer.Capture(element);
-            var tone = vm.NotesViewModel.PointToTone(point);
-            PlaybackManager.Inst.PlayTone(MusicMath.ToneToFreq(tone));
-            activeTone = tone;
+            activeRow = Math.Clamp(vm.NotesViewModel.PointToRow(point), 0, vm.NotesViewModel.TrackCount - 1);
+            PlaybackManager.Inst.PlayTone(FrequencyAt(point));
         }
         public void Update(IPointer pointer, Point point) {
-            var tone = vm.NotesViewModel.PointToTone(point);
-            if (activeTone != tone) {
-                PlaybackManager.Inst.EndTone(MusicMath.ToneToFreq(activeTone));
-                PlaybackManager.Inst.PlayTone(MusicMath.ToneToFreq(tone));
-                activeTone = tone;
+            int row = Math.Clamp(vm.NotesViewModel.PointToRow(point), 0, vm.NotesViewModel.TrackCount - 1);
+            if (activeRow != row) {
+                PlaybackManager.Inst.EndTone(vm.NotesViewModel.PitchAxis.FrequencyForRow(activeRow));
+                PlaybackManager.Inst.PlayTone(FrequencyAt(point));
+                activeRow = row;
             }
         }
         public void End(IPointer pointer, Point point) {
             pointer.Capture(null);
-            PlaybackManager.Inst.EndTone(MusicMath.ToneToFreq(activeTone));
+            PlaybackManager.Inst.EndTone(vm.NotesViewModel.PitchAxis.FrequencyForRow(activeRow));
         }
     }
 
@@ -102,7 +106,7 @@ namespace OpenUtau.App.Views {
         public readonly Rectangle selectionBox;
         protected override bool ShowValueTip => false;
         private int startTick;
-        private int startTone;
+        private int startRow;
 
         public NoteSelectionEditState(
             Control control,
@@ -117,7 +121,7 @@ namespace OpenUtau.App.Views {
             selectionBox.IsVisible = true;
             var notesVm = vm.NotesViewModel;
             startTick = notesVm.PointToTick(point);
-            startTone = notesVm.PointToTone(point);
+            startRow = notesVm.PointToRow(point);
         }
         public override void End(IPointer pointer, Point point) {
             pointer.Capture(null);
@@ -128,23 +132,23 @@ namespace OpenUtau.App.Views {
         public override void Update(IPointer pointer, Point point) {
             var notesVm = vm.NotesViewModel;
             int tick = notesVm.PointToTick(point);
-            int tone = notesVm.PointToTone(point);
+            int row = notesVm.PointToRow(point);
 
             int minTick = Math.Min(tick, startTick);
             int maxTick = Math.Max(tick, startTick);
             notesVm.TickToLineTick(minTick, out int x0, out int _);
             notesVm.TickToLineTick(maxTick, out int _, out int x1);
 
-            int y0 = Math.Min(tone, startTone) - 1;
-            int y1 = Math.Max(tone, startTone);
+            int topRow = Math.Min(row, startRow);
+            int bottomRow = Math.Max(row, startRow);
 
-            var leftTop = notesVm.TickToneToPoint(x0, y1);
-            var Size = notesVm.TickToneToSize(x1 - x0, y1 - y0);
+            var leftTop = notesVm.TickRowToPoint(x0, topRow);
+            var Size = notesVm.TickToneToSize(x1 - x0, bottomRow - topRow + 1);
             Canvas.SetLeft(selectionBox, leftTop.X);
             Canvas.SetTop(selectionBox, leftTop.Y);
             selectionBox.Width = Size.Width + 1;
             selectionBox.Height = Size.Height;
-            notesVm.TempSelectNotes(x0, x1, y0, y1);
+            notesVm.TempSelectNotes(x0, x1, topRow, bottomRow);
         }
     }
 
@@ -189,18 +193,20 @@ namespace OpenUtau.App.Views {
                 return;
             }
 
-            int deltaTone = notesVm.PointToTone(point) - note.tone;
-            int minDeltaTone;
-            int maxDeltaTone;
+            var tuning = project.Tuning;
+            var axis = notesVm.PitchAxis;
+            int deltaStep = notesVm.PointToStep(point) - note.GetStep(tuning);
+            int minDeltaStep;
+            int maxDeltaStep;
             var notes = notesVm.Selection.ToList();
             if (notes.Count > 0) {
-                minDeltaTone = -notes.Select(p => p.tone).Min();
-                maxDeltaTone = ViewConstants.MaxTone - 1 - notes.Select(p => p.tone).Max();
+                minDeltaStep = axis.BottomStep - notes.Select(p => p.GetStep(tuning)).Min();
+                maxDeltaStep = axis.TopStep - notes.Select(p => p.GetStep(tuning)).Max();
             } else {
-                minDeltaTone = -note.tone;
-                maxDeltaTone = ViewConstants.MaxTone - 1 - note.tone;
+                minDeltaStep = axis.BottomStep - note.GetStep(tuning);
+                maxDeltaStep = axis.TopStep - note.GetStep(tuning);
             }
-            deltaTone = Math.Clamp(deltaTone, minDeltaTone, maxDeltaTone);
+            deltaStep = Math.Clamp(deltaStep, minDeltaStep, maxDeltaStep);
 
             int snapUnit = project.resolution * 4 / notesVm.SnapDiv;
             int newPos = notesVm.PointToTick(point - new Point(xOffset, 0));
@@ -219,7 +225,7 @@ namespace OpenUtau.App.Views {
             }
             deltaTick = Math.Clamp(deltaTick, minDeltaTick, maxDeltaTick);
 
-            if (deltaTone == 0 && deltaTick == 0) {
+            if (deltaStep == 0 && deltaTick == 0) {
                 return;
             }
 
@@ -234,9 +240,9 @@ namespace OpenUtau.App.Views {
                 duplicated = true;
             }
             if (notes.Count == 0) {
-                DocManager.Inst.ExecuteCmd(new MoveNoteCommand(part, note, deltaTick, deltaTone));
+                DocManager.Inst.ExecuteCmd(new MoveNoteCommand(part, note, deltaTick, deltaStep));
             } else {
-                DocManager.Inst.ExecuteCmd(new MoveNoteCommand(part, notes, deltaTick, deltaTone));
+                DocManager.Inst.ExecuteCmd(new MoveNoteCommand(part, notes, deltaTick, deltaStep));
             }
         }
     }
@@ -244,7 +250,7 @@ namespace OpenUtau.App.Views {
     class NoteDrawEditState : NoteEditState {
         private UNote? note;
         private bool playTone;
-        private int activeTone;
+        private int activeRow;
         protected override string? commandNameKey => "command.note.add";
 
         public NoteDrawEditState(
@@ -262,8 +268,9 @@ namespace OpenUtau.App.Views {
                     // Stop playback if playing project
                     PlaybackManager.Inst.StopPlayback();
                 }
-                activeTone = note.tone;
-                PlaybackManager.Inst.PlayTone(MusicMath.ToneToFreq(note.tone));
+                var notesVm = vm.NotesViewModel;
+                activeRow = Math.Clamp(notesVm.PointToRow(point), 0, notesVm.TrackCount - 1);
+                PlaybackManager.Inst.PlayTone(notesVm.PitchAxis.FrequencyForRow(activeRow));
             }
             if (note != null) {
                 var prev = vm.NotesViewModel.Part!.notes.FirstOrDefault(n => n.position < note.position && note.position < n.End);
@@ -282,14 +289,15 @@ namespace OpenUtau.App.Views {
             if (part == null) {
                 return;
             }
-            int tone = notesVm.PointToTone(point);
-            if (activeTone != tone) {
-                // Tone has changed
-                PlaybackManager.Inst.EndTone(MusicMath.ToneToFreq(activeTone));
-                PlaybackManager.Inst.PlayTone(MusicMath.ToneToFreq(tone));
-                activeTone = tone;
+            int row = Math.Clamp(notesVm.PointToRow(point), 0, notesVm.TrackCount - 1);
+            if (playTone && activeRow != row) {
+                // Pitch row has changed
+                PlaybackManager.Inst.EndTone(notesVm.PitchAxis.FrequencyForRow(activeRow));
+                PlaybackManager.Inst.PlayTone(notesVm.PitchAxis.FrequencyForRow(row));
+                activeRow = row;
             }
-            int deltaTone = tone - note.tone;
+            int step = notesVm.PitchAxis.StepForRow(row);
+            int deltaStep = step - note.GetStep(project.Tuning);
             int snapUnit = project.resolution * 4 / notesVm.SnapDiv;
             int newEnd = notesVm.PointToTick(point);
             if (notesVm.IsSnapOn) {
@@ -307,8 +315,8 @@ namespace OpenUtau.App.Views {
                 }
                 deltaDuration = Math.Max(deltaDuration, -maxNegDelta);
             }
-            if (deltaTone != 0) {
-                DocManager.Inst.ExecuteCmd(new MoveNoteCommand(part, note, 0, deltaTone));
+            if (deltaStep != 0) {
+                DocManager.Inst.ExecuteCmd(new MoveNoteCommand(part, note, 0, deltaStep));
             }
             if (deltaDuration != 0) {
                 DocManager.Inst.ExecuteCmd(new ResizeNoteCommand(part, note, deltaDuration));
@@ -322,7 +330,9 @@ namespace OpenUtau.App.Views {
         }
         public override void End(IPointer pointer, Point point) {
             base.End(pointer, point);
-            PlaybackManager.Inst.EndTone(MusicMath.ToneToFreq(activeTone));
+            if (playTone) {
+                PlaybackManager.Inst.EndTone(vm.NotesViewModel.PitchAxis.FrequencyForRow(activeRow));
+            }
         }
     }
 

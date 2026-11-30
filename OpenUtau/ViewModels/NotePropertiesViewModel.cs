@@ -1,10 +1,13 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Avalonia.Media;
 using OpenUtau.Core;
 using OpenUtau.Core.Format;
+using OpenUtau.Core.Tuning;
 using OpenUtau.Core.Ustx;
 using OpenUtau.Core.Util;
 using ReactiveUI;
@@ -171,7 +174,7 @@ namespace OpenUtau.App.ViewModels {
                 }
 
                 Lyric = note.lyric;
-                Tone = MusicMath.GetToneName(note.tone);
+                Tone = FormatPitch(note);
                 Tuning = note.tuning;
                 SetTuningFontWeight();
                 if (note.pitch.data.Count >= 2) {
@@ -351,6 +354,13 @@ namespace OpenUtau.App.ViewModels {
                 RefreshPhonemizers();
                 this.RaisePropertyChanged(nameof(PhonemizerOverrideText));
             }
+            if (cmd is SetActiveScaleCommand || cmd is ChangeTuningCommand) {
+                if (note != null) {
+                    Tone = FormatPitch(note);
+                    this.RaisePropertyChanged(nameof(Tone));
+                }
+                return;
+            }
             if (note == null) { return; }
 
             if (cmd is NoteCommand) {
@@ -358,7 +368,7 @@ namespace OpenUtau.App.ViewModels {
                     Lyric = note.lyric;
                     this.RaisePropertyChanged(nameof(Lyric));
                 } else if (cmd is MoveNoteCommand) {
-                    Tone = MusicMath.GetToneName(note.tone);
+                    Tone = FormatPitch(note);
                     this.RaisePropertyChanged(nameof(Tone));
                 } else if (cmd is ChangeNoteTuningCommand) {
                     Tuning = note.tuning;
@@ -431,6 +441,46 @@ namespace OpenUtau.App.ViewModels {
         }
         #endregion
 
+        private string FormatPitch(UNote note) {
+            var project = DocManager.Inst.Project;
+            if (!project.UsesUranianGrid) {
+                return MusicMath.GetToneName(note.tone);
+            }
+            var tuning = project.Tuning;
+            var (period, pitchIndex) = tuning.SplitStep(note.GetStep(tuning));
+            int degree = UTuningConfig.Mod(pitchIndex - project.EffectiveTonicPitchIndex, tuning.divisions) + 1;
+            return $"{tuning.LabelForPitchIndex(pitchIndex)} {degree} R{period}";
+        }
+
+        private bool TryParseUranianPitch(string text, UNote note, out int pitchIndex, out int period) {
+            var project = DocManager.Inst.Project;
+            var tuning = project.Tuning;
+            pitchIndex = 0;
+            period = note.period ?? 0;
+            text = text.Trim();
+            if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int number) && number >= 1) {
+                if (number > tuning.divisions) {
+                    return false;
+                }
+                pitchIndex = UTuningConfig.Mod(project.EffectiveTonicPitchIndex + number - 1, tuning.divisions);
+                return true;
+            }
+            var match = Regex.Match(text, @"^(?<label>[A-Za-z]+)(?:\s+\d+)?(?:\s*[Rr]\s*(?<period>-?\d+))?$");
+            if (!match.Success) {
+                return false;
+            }
+            int? labelNumber = UPitchLabel.NumberFromLabel(match.Groups["label"].Value);
+            if (!labelNumber.HasValue || labelNumber.Value > tuning.divisions) {
+                return false;
+            }
+            pitchIndex = labelNumber.Value - 1;
+            if (match.Groups["period"].Success
+                    && int.TryParse(match.Groups["period"].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int p)) {
+                period = p;
+            }
+            return true;
+        }
+
         private void SetTuningFontWeight() {
             if (selectedNotes.Any(note => note.tuning != 0)) {
                 TuningFontWeight = FontWeight.Bold;
@@ -484,6 +534,22 @@ namespace OpenUtau.App.ViewModels {
                                 foreach (UNote note in selectedNotes) {
                                     DocManager.Inst.ExecuteCmd(new MoveNoteCommand(Part, note, 0, i));
                                 }
+                            } else if (DocManager.Inst.Project.UsesUranianGrid) {
+                                var tuning = DocManager.Inst.Project.Tuning;
+                                var changes = new List<(UNote note, int delta)>();
+                                foreach (UNote note in selectedNotes) {
+                                    if (!TryParseUranianPitch(s, note, out int pitchIndex, out int period)) {
+                                        throw new FormatException();
+                                    }
+                                    int target = period * tuning.divisions + pitchIndex;
+                                    int delta = target - note.GetStep(tuning);
+                                    if (delta != 0) {
+                                        changes.Add((note, delta));
+                                    }
+                                }
+                                foreach (var change in changes) {
+                                    DocManager.Inst.ExecuteCmd(new MoveNoteCommand(Part, change.note, 0, change.delta));
+                                }
                             } else if (tone >= 0) {
                                 foreach (UNote note in selectedNotes) {
                                     DocManager.Inst.ExecuteCmd(new MoveNoteCommand(Part, note, 0, tone - note.tone));
@@ -496,7 +562,7 @@ namespace OpenUtau.App.ViewModels {
                         }
                     } catch {
                         var note = selectedNotes.FirstOrDefault();
-                        Tone = note != null ? MusicMath.GetToneName(note.tone) : string.Empty;
+                        Tone = note != null ? FormatPitch(note) : string.Empty;
                         this.RaisePropertyChanged(nameof(Tone));
                     }
                 } else if (tag == "Tuning") {

@@ -465,17 +465,20 @@ namespace OpenUtau.Core.Pipeline {
             XsyAvailable = part.curves.Any(c => c.abbr == Format.Ustx.XSY);
 
             var noteIndexByNote = new Dictionary<UNote, int>();
-            var notes = part.notes.ToList();
+            var notes = part.notes
+                .Where(note => !ShouldMute(note, project))
+                .ToList();
             for (int i = 0; i < notes.Count; i++) {
                 noteIndexByNote[notes[i]] = i;
+            }
+            int NoteIndex(UNote? note) {
+                return note != null && noteIndexByNote.TryGetValue(note, out int index) ? index : -1;
             }
             Notes = new NoteSource[notes.Count];
             for (int i = 0; i < notes.Count; i++) {
                 var n = notes[i];
                 Notes[i] = new NoteSource(i, n, Axis, part.position,
-                    n.Prev != null ? noteIndexByNote[n.Prev] : -1,
-                    n.Next != null ? noteIndexByNote[n.Next] : -1,
-                    n.Extends != null ? noteIndexByNote[n.Extends] : -1);
+                    NoteIndex(n.Prev), NoteIndex(n.Next), NoteIndex(n.Extends));
             }
             Curves = part.curves
                 .Select(c => new CurveSource(c, (int)(c.descriptor?.defaultValue ?? 0)))
@@ -542,6 +545,24 @@ namespace OpenUtau.Core.Pipeline {
         }
 
         /// <summary>
+        /// True when a note must not be rendered in the current project tuning:
+        /// either its pitch index does not exist there, or it was placed in a
+        /// different tuning and the user has not enabled foreign-note playback.
+        /// </summary>
+        internal static bool ShouldMute(UNote? note, UProject project) {
+            if (note == null) {
+                return false;
+            }
+            if (note.PitchInvalidForTuning) {
+                return true;
+            }
+            if (!note.IsForeign(project.Tuning)) {
+                return false;
+            }
+            return !Preferences.Default.PlayForeignNotes;
+        }
+
+        /// <summary>
         /// Copies the part's phrase-build inputs on the UI thread and groups the
         /// phonemes into phrases; the heavy build is deferred to
         /// <see cref="BuildPhrases"/>.
@@ -550,10 +571,13 @@ namespace OpenUtau.Core.Pipeline {
                 long generation) {
             var phonemes = part.phonemes
                 .Where(phoneme => !phoneme.Error)
+                .Where(phoneme => !ShouldMute(phoneme.Parent, project))
                 .ToList();
             var renderer = track.RendererSettings.Renderer;
             bool sine = renderer is SineRenderer;
-            if (sine ? part.notes.Count == 0 : phonemes.Count == 0) {
+            if (sine
+                    ? !part.notes.Any(note => !ShouldMute(note, project))
+                    : phonemes.Count == 0) {
                 return null;
             }
             float maxMergeMs = Preferences.Default.MergePhrasesSec * 1000;

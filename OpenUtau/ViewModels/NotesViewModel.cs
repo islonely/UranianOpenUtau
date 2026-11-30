@@ -13,6 +13,7 @@ using DynamicData;
 using DynamicData.Binding;
 using OpenUtau.App.Views;
 using OpenUtau.Core;
+using OpenUtau.Core.Tuning;
 using OpenUtau.Core.Ustx;
 using OpenUtau.Core.Util;
 using OpenUtau.ViewModels;
@@ -37,7 +38,12 @@ namespace OpenUtau.App.ViewModels {
     public partial class NotesViewModel : ViewModelBase, ICmdSubscriber {
         [Reactive] public partial Rect Bounds { get; set; }
         public int TickCount => Part?.Duration ?? 480 * 4;
-        public int TrackCount => ViewConstants.MaxTone;
+        public int TrackCount => PitchAxis.RowCount;
+        public UPitchAxis PitchAxis => new UPitchAxis(DocManager.Inst.Project.Tuning);
+        public UScale? ActiveScale => DocManager.Inst.Project.ActiveScale;
+        public int ScaleTonic => DocManager.Inst.Project.EffectiveTonicPitchIndex;
+        public bool ScaleHighlighting => DocManager.Inst.Project.scaleHighlighting;
+        public bool UsesUranianGrid => DocManager.Inst.Project.UsesUranianGrid;
         [Reactive] public partial double TickWidth { get; set; }
         public double TrackHeightMin => ViewConstants.NoteHeightMin;
         public double TrackHeightMax => ViewConstants.NoteHeightMax;
@@ -129,9 +135,19 @@ namespace OpenUtau.App.ViewModels {
 
             Keys = new List<MenuItemViewModel>();
             SetKeyCommand = ReactiveCommand.Create<int>(key => {
-                DocManager.Inst.StartUndoGroup("command.project.key");
-                DocManager.Inst.ExecuteCmd(new KeyCommand(Project, key));
-                DocManager.Inst.EndUndoGroup();
+                if (Project.UsesUranianGrid) {
+                    DocManager.Inst.StartUndoGroup("command.project.tonic");
+                    DocManager.Inst.ExecuteCmd(new SetActiveScaleCommand(Project, Project.activeScaleId, key));
+                    DocManager.Inst.EndUndoGroup();
+                } else {
+                    DocManager.Inst.StartUndoGroup("command.project.key");
+                    DocManager.Inst.ExecuteCmd(new KeyCommand(Project, key));
+                    if (Project.ActiveScale != null) {
+                        int tonic = UTuningConfig.Mod(key + 3, 12);
+                        DocManager.Inst.ExecuteCmd(new SetActiveScaleCommand(Project, Project.activeScaleId, tonic));
+                    }
+                    DocManager.Inst.EndUndoGroup();
+                }
                 UpdateKey();
             });
 
@@ -212,13 +228,7 @@ namespace OpenUtau.App.ViewModels {
                             Command = SetSnapUnitCommand,
                             CommandParameter = div,
                         }));
-                    Keys.Clear();
-                    Keys.AddRange(MusicMath.KeysInOctave
-                        .Select((key, index) => new MenuItemViewModel {
-                            Header = $"1={key.Item1}",
-                            Command = SetKeyCommand,
-                            CommandParameter = index,
-                        }));
+                    RebuildKeys(project);
                 });
 
             ShowTips = Preferences.Default.ShowTips;
@@ -394,8 +404,43 @@ namespace OpenUtau.App.ViewModels {
         }
 
         private void UpdateKey() {
-            Key = userKey;
-            KeyText = "1=" + MusicMath.KeysInOctave[userKey].Item1;
+            var project = DocManager.Inst.Project;
+            if (project.UsesUranianGrid) {
+                var tuning = project.Tuning;
+                int tonic = UTuningConfig.Mod(project.EffectiveTonicPitchIndex, tuning.divisions);
+                Key = tonic;
+                KeyText = $"{tuning.LabelForPitchIndex(tonic)} 1";
+            } else {
+                Key = userKey;
+                KeyText = "1=" + MusicMath.KeysInOctave[userKey].Item1;
+            }
+            this.RaisePropertyChanged(nameof(ScaleTonic));
+            this.RaisePropertyChanged(nameof(ActiveScale));
+        }
+
+        UTuningConfig? lastTuningSnapshot;
+
+        private void RebuildKeys(UProject project) {
+            Keys.Clear();
+            if (project.UsesUranianGrid) {
+                var tuning = project.Tuning;
+                for (int i = 0; i < tuning.divisions; i++) {
+                    Keys.Add(new MenuItemViewModel {
+                        Header = tuning.LabelForPitchIndex(i),
+                        Command = SetKeyCommand,
+                        CommandParameter = i,
+                    });
+                }
+            } else {
+                Keys.AddRange(MusicMath.KeysInOctave
+                    .Select((key, index) => new MenuItemViewModel {
+                        Header = $"1={key.Item1}",
+                        Command = SetKeyCommand,
+                        CommandParameter = index,
+                    }));
+            }
+            lastTuningSnapshot = project.tuningSnapshot ?? project.Tuning;
+            UpdateKey();
         }
 
         public void OnXZoomed(Point position, double delta) {
@@ -431,9 +476,17 @@ namespace OpenUtau.App.ViewModels {
             this.RaisePropertyChanged(nameof(HScrollBarMax));
             this.RaisePropertyChanged(nameof(ViewportTicks));
             this.RaisePropertyChanged(nameof(TrackCount));
+            this.RaisePropertyChanged(nameof(PitchAxis));
+            this.RaisePropertyChanged(nameof(ActiveScale));
+            this.RaisePropertyChanged(nameof(ScaleTonic));
+            this.RaisePropertyChanged(nameof(ScaleHighlighting));
+            this.RaisePropertyChanged(nameof(UsesUranianGrid));
             this.RaisePropertyChanged(nameof(VScrollBarMax));
             this.RaisePropertyChanged(nameof(ViewportTracks));
             PublishPianoRollViewport();
+            if (!ReferenceEquals(lastTuningSnapshot, DocManager.Inst.Project.tuningSnapshot ?? DocManager.Inst.Project.Tuning)) {
+                RebuildKeys(DocManager.Inst.Project);
+            }
         }
 
         void PublishPianoRollViewport() {
@@ -477,22 +530,61 @@ namespace OpenUtau.App.ViewModels {
             TickToLineTick(tick, out left, out right);
         }
 
-        public int PointToTone(Point point) {
-            return ViewConstants.MaxTone - 1 - (int)(point.Y / TrackHeight + TrackOffset);
+        public int PointToRow(Point point) {
+            return (int)(point.Y / TrackHeight + TrackOffset);
         }
+
+        public int PointToStep(Point point) {
+            var project = DocManager.Inst.Project;
+            return PitchAxis.StepForRow(PointToRow(point));
+        }
+
+        public int PointToTone(Point point) {
+            var project = DocManager.Inst.Project;
+            if (project.UsesUranianGrid) {
+                return (int)Math.Round(PointToToneDouble(point));
+            }
+            return ViewConstants.MaxTone - 1 - PointToRow(point);
+        }
+
         public double PointToToneDouble(Point point) {
+            var project = DocManager.Inst.Project;
+            if (project.UsesUranianGrid) {
+                return PitchAxis.SemitoneForRow(point.Y / TrackHeight + TrackOffset);
+            }
             return ViewConstants.MaxTone - 1 - (point.Y / TrackHeight + TrackOffset) + 0.5;
         }
+
         public Point TickToneToPoint(double tick, double tone) {
+            var project = DocManager.Inst.Project;
+            double row = project.UsesUranianGrid
+                ? PitchAxis.RowForSemitone(tone)
+                : ViewConstants.MaxTone - 1 - tone;
             return new Point(
                 (tick - TickOffset) * TickWidth,
-                (ViewConstants.MaxTone - 1 - tone - TrackOffset) * TrackHeight);
+                (row - TrackOffset) * TrackHeight);
         }
+
+        public Point TickRowToPoint(double tick, double row) {
+            return new Point(
+                (tick - TickOffset) * TickWidth,
+                (row - TrackOffset) * TrackHeight);
+        }
+
         public Point TickToneToPoint(Vector2 tickTone) {
             return TickToneToPoint(tickTone.X, tickTone.Y);
         }
+
         public Size TickToneToSize(double ticks, double tone) {
             return new Size(ticks * TickWidth, tone * TrackHeight);
+        }
+
+        public int RowForNote(UNote note) {
+            return (int)Math.Round(PitchAxis.RowForSemitone(note.AdjustedTone));
+        }
+
+        public int StepForNote(UNote note) {
+            return note.GetStep(DocManager.Inst.Project.Tuning);
         }
 
         public UNote? MaybeAddNote(Point point, bool useLastLength) {
@@ -500,15 +592,19 @@ namespace OpenUtau.App.ViewModels {
                 return null;
             }
             var project = DocManager.Inst.Project;
-            int tone = PointToTone(point);
-            if (tone >= ViewConstants.MaxTone || tone < 0) {
+            int row = PointToRow(point);
+            if (row < 0 || row >= TrackCount) {
                 return null;
             }
+            int step = PitchAxis.StepForRow(row);
             int snapUnit = project.resolution * 4 / SnapDiv;
             int tick = PointToTick(point);
             int snappedTick = (int)Math.Floor((double)tick / snapUnit) * snapUnit;
-            UNote note = project.CreateNote(tone, snappedTick,
+            UNote note = project.CreateNote(69, snappedTick,
                 useLastLength ? _lastNoteLength : IsSnapOn ? snapUnit : 15);
+            note.SetStep(project.Tuning, step);
+            note.SyncTuning(project.Tuning);
+            note.placedTuning = UTuningStamp.From(project.Tuning);
             DocManager.Inst.ExecuteCmd(new AddNoteCommand(Part, note));
             return note;
         }
@@ -782,16 +878,28 @@ namespace OpenUtau.App.ViewModels {
             }
         }
 
-        public void TempSelectNotes(int x0, int x1, int y0, int y1) {
+        public void TempSelectNotes(int x0, int x1, int topRow, int bottomRow) {
             if (Part == null) {
                 return;
             }
             var tempNotes = Part.notes
-                .Where(note => note.End > x0 && note.position < x1 && note.tone > y0 && note.tone <= y1)
+                .Where(note => note.End > x0 && note.position < x1)
+                .Where(note => {
+                    int row = NoteRow(note);
+                    return row >= topRow && row <= bottomRow;
+                })
                 .ToList();
 
             Selection.SetTemporarySelection(tempNotes);
             MessageBus.Current.SendMessage(new NotesSelectionEvent(Selection));
+        }
+
+        public int NoteRow(UNote note) {
+            var project = DocManager.Inst.Project;
+            if (project.UsesUranianGrid) {
+                return (int)Math.Round(PitchAxis.RowForSemitone(note.AdjustedTone));
+            }
+            return ViewConstants.MaxTone - 1 - note.tone;
         }
 
         public void CommitTempSelectNotes() {
@@ -816,12 +924,17 @@ namespace OpenUtau.App.ViewModels {
             int snapUnit = project.resolution * 4 / SnapDiv;
 
             var fromNote = Selection.LastOrDefault();
-            int DEFAULT_TONE = 12 * 5; // C4
-            int tone = fromNote?.tone ?? DEFAULT_TONE;
+            var tuning = project.Tuning;
+            int step = fromNote != null
+                ? fromNote.GetStep(tuning)
+                : tuning.NearestStepForSemitone(60); // C4
             int tick = fromNote?.RightBound ?? (int)TickOffset;
             int dur = fromNote?.duration ?? snapUnit;
             DocManager.Inst.StartUndoGroup("command.note.add");
-            UNote note = DocManager.Inst.Project.CreateNote(tone, tick, dur);
+            UNote note = DocManager.Inst.Project.CreateNote(69, tick, dur);
+            note.SetStep(tuning, step);
+            note.SyncTuning(tuning);
+            note.placedTuning = UTuningStamp.From(tuning);
             DocManager.Inst.ExecuteCmd(new AddNoteCommand(Part, note));
             SelectNote(note);
             DocManager.Inst.EndUndoGroup();
@@ -832,7 +945,12 @@ namespace OpenUtau.App.ViewModels {
                 return;
             }
             var selectedNotes = Selection.ToList();
-            if (selectedNotes.Any(note => note.tone + deltaNoteNum <= 0 || note.tone + deltaNoteNum >= ViewConstants.MaxTone)) {
+            var tuning = DocManager.Inst.Project.Tuning;
+            var axis = PitchAxis;
+            if (selectedNotes.Any(note => {
+                    int step = note.GetStep(tuning) + deltaNoteNum;
+                    return step < axis.BottomStep || step > axis.TopStep;
+                })) {
                 return;
             }
             DocManager.Inst.StartUndoGroup("command.note.move");
@@ -1127,7 +1245,8 @@ namespace OpenUtau.App.ViewModels {
 
         private void FocusNote(UNote note) {
             TickOffset = Math.Clamp(note.position + note.duration * 0.5 - ViewportTicks * 0.5, 0, HScrollBarMax);
-            TrackOffset = Math.Clamp(ViewConstants.MaxTone - note.tone + 2 - ViewportTracks * 0.5, 0, VScrollBarMax);
+            int row = (int)Math.Round(PitchAxis.RowForSemitone(note.AdjustedTone));
+            TrackOffset = Math.Clamp(row - 2 - ViewportTracks * 0.5, 0, VScrollBarMax);
         }
 
         private void ScrollIntoView(UNote note) {
@@ -1135,7 +1254,7 @@ namespace OpenUtau.App.ViewModels {
                 AutoScroll(TickToneToPoint(note.position, 0).X);
             }
             var toneMargin = 4;
-            var noteOffset = ViewConstants.MaxTone - note.tone - 1;
+            var noteOffset = (int)Math.Round(PitchAxis.RowForSemitone(note.AdjustedTone));
             if (noteOffset < TrackOffset + toneMargin) {
                 TrackOffset = Math.Max(noteOffset - toneMargin, 0);
             } else if (noteOffset > TrackOffset + ViewportTracks - toneMargin) {

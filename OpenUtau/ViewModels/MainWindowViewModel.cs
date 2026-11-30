@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using DynamicData.Binding;
 using OpenUtau.App.Views;
 using OpenUtau.Core;
+using OpenUtau.Core.Tuning;
 using OpenUtau.Core.Ustx;
 using OpenUtau.Core.Util;
 using ReactiveUI;
@@ -226,6 +227,7 @@ namespace OpenUtau.App.ViewModels {
                 }
                 return;
             }
+            NewProject();
         }
 
         public void NewProject() {
@@ -242,7 +244,7 @@ namespace OpenUtau.App.ViewModels {
                     DocManager.Inst.ExecuteCmd(new ErrorMessageNotification(customEx));
                 }
             }
-            DocManager.Inst.ExecuteCmd(new LoadProjectNotification(Core.Format.Ustx.Create()));
+            DocManager.Inst.ExecuteCmd(new LoadProjectNotification(Core.Format.Ustx.Create(UTuningLibraryManager.Inst.Library)));
             DocManager.Inst.Recovered = false;
         }
 

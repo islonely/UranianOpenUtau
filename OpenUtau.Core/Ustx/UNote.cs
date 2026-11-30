@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using System.Text.RegularExpressions;
 using OpenUtau.Api;
+using OpenUtau.Core.Tuning;
 using OpenUtau.Core.Util;
 using YamlDotNet.Serialization;
 
@@ -21,6 +22,30 @@ namespace OpenUtau.Core.Ustx {
         public UPitch pitch;
         public UVibrato vibrato;
         public int tuning;
+
+        /// <summary>
+        /// Canonical tuning identity within the current tuning: period/register
+        /// and zero-based pitch index. Null on legacy notes until migration.
+        /// </summary>
+        public int? period;
+        public int? pitchIndex;
+
+        /// <summary>
+        /// The tuning system this note was placed in. Provenance only; a tuning
+        /// change never rewrites it.
+        /// </summary>
+        public UTuningStamp? placedTuning;
+
+        [YamlIgnore] public double TuningTone = double.NaN;
+
+        /// <summary>
+        /// True when the note's pitch index does not exist in the current
+        /// tuning. The note keeps its identity but is not rendered.
+        /// </summary>
+        [YamlIgnore] public bool PitchInvalidForTuning;
+
+        [YamlIgnore] public double DisplayTone = double.NaN;
+
         [YamlMember(Alias = "phonemizer", ApplyNamingConventions = false)]
         public string? PhonemizerOverride { get; set; } = null;
 
@@ -29,9 +54,21 @@ namespace OpenUtau.Core.Ustx {
 
         [YamlIgnore] public int End => position + duration;
         /// <summary>
-        /// The final tone, taking tuning into consideration
+        /// The final sounding pitch, taking tuning and fine tuning into account.
+        /// This is a continuous fractional semitone, never a rounded 12-EDO note.
         /// </summary>
-        [YamlIgnore] public float AdjustedTone => tone + tuning / 100f;
+        [YamlIgnore]
+        public float AdjustedTone {
+            get {
+                if (PitchInvalidForTuning) {
+                    return double.IsNaN(DisplayTone) ? tone : (float)DisplayTone;
+                }
+                if (double.IsNaN(TuningTone)) {
+                    return tone + tuning / 100f;
+                }
+                return (float)(TuningTone + tuning / 100.0);
+            }
+        }
 
         /// <summary>
         /// Position of the note in milliseconds, relative to the beginning of the project.
@@ -59,6 +96,71 @@ namespace OpenUtau.Core.Ustx {
             return note;
         }
 
+        public int GetStep(UTuningConfig tuning) {
+            if (period.HasValue && pitchIndex.HasValue) {
+                return period.Value * tuning.divisions + pitchIndex.Value;
+            }
+            return tuning.NearestStepForSemitone(tone);
+        }
+
+        public void SetStep(UTuningConfig tuning, int step) {
+            var (p, i) = tuning.SplitStep(step);
+            period = p;
+            pitchIndex = i;
+        }
+
+        /// <summary>
+        /// Recompute the derived exact pitch and sample-selection tone from the
+        /// canonical identity. Never rounds the sounding pitch.
+        /// </summary>
+        public void SyncTuning(UTuningConfig tuning) {
+            if (period == null || pitchIndex == null) {
+                SetStep(tuning, tuning.NearestStepForSemitone(tone));
+            }
+            if (pitchIndex < 0) {
+                SetStep(tuning, GetStep(tuning));
+            }
+            PitchInvalidForTuning = pitchIndex >= tuning.divisions;
+            if (PitchInvalidForTuning) {
+                int clamped = Math.Clamp(pitchIndex!.Value, 0, tuning.divisions - 1);
+                DisplayTone = tuning.SemitoneForStep(period!.Value * tuning.divisions + clamped);
+                TuningTone = double.NaN;
+                return;
+            }
+            TuningTone = tuning.SemitoneForStep(GetStep(tuning));
+            DisplayTone = TuningTone;
+            tone = Math.Clamp((int)Math.Round(TuningTone, MidpointRounding.AwayFromZero), 0, 131);
+        }
+
+        public void EnsurePlacedTuning(UTuningConfig tuning) {
+            placedTuning ??= UTuningStamp.From(tuning);
+        }
+
+        public bool IsForeign(UTuningConfig tuning) {
+            return placedTuning != null && !placedTuning.Matches(tuning);
+        }
+
+        public void TransposeSteps(UTuningConfig tuning, int deltaSteps) {
+            SetStep(tuning, GetStep(tuning) + deltaSteps);
+            SyncTuning(tuning);
+        }
+
+        /// <summary>
+        /// Copy pitch identity, fine tuning, and provenance from another note.
+        /// Used by batch edits that create continuation/split notes.
+        /// </summary>
+        public void CopyPitchFrom(UNote source, UTuningConfig config) {
+            period = source.period;
+            pitchIndex = source.pitchIndex;
+            tuning = source.tuning;
+            placedTuning = source.placedTuning?.Clone();
+            TuningTone = source.TuningTone;
+            PitchInvalidForTuning = source.PitchInvalidForTuning;
+            DisplayTone = source.DisplayTone;
+            tone = source.tone;
+            SyncTuning(config);
+        }
+
         public int CompareTo(object obj) {
             if (obj == null) return 1;
 
@@ -76,6 +178,8 @@ namespace OpenUtau.Core.Ustx {
         }
 
         public void AfterLoad(UProject project, UTrack track, UVoicePart part) {
+            EnsurePlacedTuning(project.Tuning);
+            SyncTuning(project.Tuning);
             foreach (var exp in phonemeExpressions) {
                 if (track.TryGetExpDescriptor(project, exp.abbr, out var descriptor)) {
                     exp.descriptor = descriptor;
@@ -92,6 +196,8 @@ namespace OpenUtau.Core.Ustx {
         }
 
         public void Validate(ValidateOptions options, UProject project, UTrack track, UVoicePart part) {
+            EnsurePlacedTuning(project.Tuning);
+            SyncTuning(project.Tuning);
             duration = Math.Max(10, duration);
             PositionMs = project.timeAxis.TickPosToMsPos(part.position + position);
             EndMs = project.timeAxis.TickPosToMsPos(part.position + End);
@@ -259,6 +365,12 @@ namespace OpenUtau.Core.Ustx {
                 pitch = pitch.Clone(),
                 vibrato = vibrato.Clone(),
                 tuning = tuning,
+                period = period,
+                pitchIndex = pitchIndex,
+                placedTuning = placedTuning?.Clone(),
+                TuningTone = TuningTone,
+                PitchInvalidForTuning = PitchInvalidForTuning,
+                DisplayTone = DisplayTone,
                 PhonemizerOverride = PhonemizerOverride,
                 phonemeExpressions = phonemeExpressions.Select(exp => exp.Clone()).ToList(),
                 phonemeOverrides = phonemeOverrides.Select(o => o.Clone()).ToList(),

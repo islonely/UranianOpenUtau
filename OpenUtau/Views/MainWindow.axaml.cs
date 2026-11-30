@@ -133,11 +133,6 @@ namespace OpenUtau.App.Views {
 
             DocManager.Inst.AddSubscriber(this);
 
-            Log.Information("Main window checking Update.");
-            UpdaterDialog.CheckForUpdate(
-                dialog => dialog.Show(this),
-                () => (Application.Current?.ApplicationLifetime as IControlledApplicationLifetime)?.Shutdown(),
-                TaskScheduler.FromCurrentSynchronizationContext());
             Log.Information("Created main window.");
             this.Cursor = null;
         }
@@ -596,6 +591,16 @@ namespace OpenUtau.App.Views {
 
         async void OnMenuExportMidi(object sender, RoutedEventArgs e) {
             var project = DocManager.Inst.Project;
+            if (project.UsesUranianGrid) {
+                var result = await MessageBox.Show(
+                    this,
+                    "MIDI export writes nearest 12-EDO note numbers; exact Uranian pitches are not preserved. Save the project as .ustx to keep the exact tuning.",
+                    "MIDI export",
+                    MessageBox.MessageBoxButtons.OkCancel);
+                if (result != MessageBox.MessageBoxResult.Ok) {
+                    return;
+                }
+            }
             var file = await FilePicker.SaveFileAboutProject(
                 this, "menu.file.exportmidi", FilePicker.MIDI);
             if (!string.IsNullOrEmpty(file)) {
@@ -620,6 +625,14 @@ namespace OpenUtau.App.Views {
 
         void OnMenuExpressionss(object sender, RoutedEventArgs args) {
             ExpressionsDialog.Open(this);
+        }
+
+        async void OnMenuTuningManager(object sender, RoutedEventArgs args) {
+            var dialog = new TuningManagerDialog();
+            await dialog.ShowDialog(this);
+            DocManager.Inst.ExecuteCmd(new ValidateProjectNotification());
+            DocManager.Inst.ExecuteCmd(new WaveformReadyNotification());
+            MessageBus.Current.SendMessage(new TracksRefreshEvent());
         }
 
         async void OnMenuSingers(object sender, RoutedEventArgs args) {

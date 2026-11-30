@@ -344,13 +344,23 @@ namespace OpenUtau.Core.Render {
                     continue;
                 }
                 double pitch = 0;
-                if (item.pitches.Length > 0) {
-                    double pos = Math.Clamp((i * frameMs - startMs) / stepMs, 0, item.pitches.Length - 1);
+                var exactPitches = item.exactPitches;
+                int pitchLength = exactPitches != null && exactPitches.Length > 0
+                    ? exactPitches.Length
+                    : item.pitches.Length;
+                if (pitchLength > 0) {
+                    double pos = Math.Clamp((i * frameMs - startMs) / stepMs, 0, pitchLength - 1);
                     int index = (int)Math.Floor(pos);
                     double t = pos - index;
-                    pitch = index + 1 < item.pitches.Length
-                        ? item.pitches[index] * (1 - t) + item.pitches[index + 1] * t
-                        : item.pitches[index];
+                    if (exactPitches != null && exactPitches.Length > 0) {
+                        pitch = index + 1 < pitchLength
+                            ? exactPitches[index] * (1 - t) + exactPitches[index + 1] * t
+                            : exactPitches[index];
+                    } else {
+                        pitch = index + 1 < pitchLength
+                            ? item.pitches[index] * (1 - t) + item.pitches[index + 1] * t
+                            : item.pitches[index];
+                    }
                 }
                 f0[i] = MusicMath.ToneToFreq(item.tone + pitch * 0.01);
             }

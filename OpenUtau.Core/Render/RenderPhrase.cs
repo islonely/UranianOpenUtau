@@ -566,6 +566,14 @@ namespace OpenUtau.Core.Render {
                     foreach (var phone in phones) {
                         writer.Write(phone.hash);
                     }
+                    if (!postEffect) {
+                        // Pre-effect caches (Enunu/Voicevox model output) must
+                        // invalidate when the exact pitch changes, even if the
+                        // nearest sample `tone` does not.
+                        foreach (var v in pitches) {
+                            writer.Write(v);
+                        }
+                    }
                     if (postEffect) {
                         foreach (var array in new float[][] { pitches, dynamics, gender, breathiness, toneShift, tension, voicing, xsy }) {
                             if (array == null) {

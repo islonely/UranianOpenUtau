@@ -76,13 +76,16 @@ namespace OpenUtau.App.ViewModels {
                 }
                 result.note = note;
                 result.hitX = true;
-                var tone = viewModel.PointToToneDouble(point);
-                if (tone > note.AdjustedTone + 0.5 || tone < note.AdjustedTone - 0.5) {
+                double topRow = viewModel.PitchAxis.RowForSemitone(note.AdjustedTone);
+                int pointRow = viewModel.PointToRow(point);
+                int firstRow = (int)Math.Floor(topRow);
+                int lastRow = (int)Math.Floor(topRow + 1.0 - 1e-9);
+                if (pointRow < firstRow || pointRow > lastRow) {
                     continue;
                 }
                 result.hitBody = true;
                 double x1 = viewModel.TickToneToPoint(note.position, note.AdjustedTone).X;
-                double x2 = viewModel.TickToneToPoint(note.End, tone).X;
+                double x2 = viewModel.TickToneToPoint(note.End, note.AdjustedTone).X;
                 var hitLeftResizeArea = point.X >= x1 && point.X < x1 + ViewConstants.ResizeMargin;
                 var hitRightResizeArea = point.X <= x2 && point.X > x2 - ViewConstants.ResizeMargin;
                 result.hitResizeAreaFromStart = hitLeftResizeArea && !hitRightResizeArea;  // prefer resizing from end

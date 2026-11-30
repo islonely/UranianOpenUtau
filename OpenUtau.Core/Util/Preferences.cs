@@ -239,6 +239,12 @@ namespace OpenUtau.Core.Util {
             public EditTool EditTool = new EditTool();
             public bool PlayTone = true;
             public bool PlaySineWhenNoSinger = true;
+            /// <summary>
+            /// When true, notes placed in a different tuning system still sound
+            /// at the current tuning's interpretation. They remain visually
+            /// flagged as foreign. Default: muted.
+            /// </summary>
+            public bool PlayForeignNotes = false;
             /// <summary>Legacy; migrated to <see cref="RealTimePitchMode"/> on load.</summary>
             public bool RealTimePitchGeneration = false;
             public int RealTimePitchMode = (int)LivePitchMode.Off;
