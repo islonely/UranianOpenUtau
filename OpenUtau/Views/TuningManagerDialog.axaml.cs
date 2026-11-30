@@ -21,6 +21,7 @@ namespace OpenUtau.App.Views {
         void OnAdoptForeignNotes(object sender, RoutedEventArgs e) => ViewModel.AdoptForeignNotes();
         void OnNewScale(object sender, RoutedEventArgs e) => ViewModel.NewScale();
         void OnDuplicateScale(object sender, RoutedEventArgs e) => ViewModel.DuplicateScale();
+        void OnUseDegreeRoles(object sender, RoutedEventArgs e) => ViewModel.UseDegreeRoles();
         void OnSaveScale(object sender, RoutedEventArgs e) => ViewModel.SaveScale();
         void OnDeleteScale(object sender, RoutedEventArgs e) => ViewModel.DeleteScale();
         void OnSetDefaultScale(object sender, RoutedEventArgs e) => ViewModel.SetDefaultScale();

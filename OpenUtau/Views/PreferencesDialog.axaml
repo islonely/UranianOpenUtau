@@ -69,6 +69,7 @@
       <ListBoxItem Content="{DynamicResource prefs.editing}"/>
       <ListBoxItem Content="{DynamicResource prefs.rendering}"/>
       <ListBoxItem Content="{DynamicResource prefs.appearance}"/>
+      <ListBoxItem Content="{DynamicResource prefs.melodyimport}"/>
       <ListBoxItem Content="{DynamicResource prefs.utau}"/>
       <ListBoxItem Content="{DynamicResource prefs.diffsinger}"/>
       <ListBoxItem Content="{DynamicResource prefs.advanced}"/>
@@ -379,6 +380,47 @@
           <Grid Margin="0,5,0,0">
             <TextBlock Text="{DynamicResource prefs.appearance.detachpianoroll}" HorizontalAlignment="Left"/>
             <ToggleSwitch IsChecked="{Binding DetachPianoRoll}"/>
+          </Grid>
+        </StackPanel>
+
+        <!-- Melody import -->
+        <StackPanel>
+          <TextBlock Text="Melody import" FontWeight="Bold" Margin="0,0,0,4"/>
+          <TextBlock Text="Defaults for the role-based MIDI/MusicXML import. The import runs with these values without prompting; change any of them here or in the import dialog."
+                     TextWrapping="Wrap" Opacity="0.7" Margin="0,0,0,8"/>
+          <TextBlock Text="Melodic direction (tie-breaker)" Margin="0,5,0,0"/>
+          <ComboBox SelectedIndex="{Binding MelodyDirection}">
+            <ComboBoxItem Content="Nearest to source"/>
+            <ComboBoxItem Content="Prefer up"/>
+            <ComboBoxItem Content="Prefer down"/>
+            <ComboBoxItem Content="Follow contour"/>
+            <ComboBoxItem Content="Off"/>
+          </ComboBox>
+          <TextBlock Text="Register policy" Margin="0,5,0,0"/>
+          <ComboBox SelectedIndex="{Binding MelodyRegister}">
+            <ComboBoxItem Content="Nearest to source (recommended)"/>
+            <ComboBoxItem Content="Period to period"/>
+            <ComboBoxItem Content="Clamped"/>
+          </ComboBox>
+          <TextBlock Text="Unmatched role fallback" Margin="0,5,0,0"/>
+          <ComboBox SelectedIndex="{Binding MelodyUnmatched}">
+            <ComboBoxItem Content="Nearest degree"/>
+            <ComboBoxItem Content="Chromatic"/>
+            <ComboBoxItem Content="Keep source frequency"/>
+            <ComboBoxItem Content="Skip"/>
+            <ComboBoxItem Content="Flag"/>
+          </ComboBox>
+          <TextBlock Text="Chromatic notes" Margin="0,5,0,0"/>
+          <ComboBox SelectedIndex="{Binding MelodyChromatic}">
+            <ComboBoxItem Content="Nearest degree"/>
+            <ComboBoxItem Content="Chromatic"/>
+            <ComboBoxItem Content="Keep source frequency"/>
+            <ComboBoxItem Content="Skip"/>
+            <ComboBoxItem Content="Flag"/>
+          </ComboBox>
+          <Grid Margin="0,5,0,0">
+            <TextBlock Text="Preview before applying" HorizontalAlignment="Left"/>
+            <ToggleSwitch IsChecked="{Binding MelodyPreview}"/>
           </Grid>
         </StackPanel>
 

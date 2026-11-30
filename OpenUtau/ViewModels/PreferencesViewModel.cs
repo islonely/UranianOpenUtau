@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using OpenUtau.Audio;
 using OpenUtau.Classic;
 using OpenUtau.Core;
+using OpenUtau.Core.Melody;
 using OpenUtau.Core.Render;
 using OpenUtau.Core.Util;
 using ReactiveUI;
@@ -122,6 +123,11 @@ namespace OpenUtau.App.ViewModels {
         [Reactive] public partial bool ShowGhostNotes { get; set; }
         [Reactive] public partial bool NoteHoverGlow { get; set; }
         [Reactive] public partial bool FlatPitchByDefault { get; set; }
+        [Reactive] public partial int MelodyDirection { get; set; }
+        [Reactive] public partial int MelodyRegister { get; set; }
+        [Reactive] public partial int MelodyUnmatched { get; set; }
+        [Reactive] public partial int MelodyChromatic { get; set; }
+        [Reactive] public partial bool MelodyPreview { get; set; }
         [Reactive] public partial bool ReduceAnimations { get; set; }
         [Reactive] public partial bool ShowPlaybackNoteHighlight { get; set; }
         [Reactive] public partial bool ShowPlaybackNoteBounce { get; set; }
@@ -248,6 +254,12 @@ namespace OpenUtau.App.ViewModels {
             ShowGhostNotes = Preferences.Default.ShowGhostNotes;
             NoteHoverGlow = Preferences.Default.NoteHoverGlow;
             FlatPitchByDefault = Preferences.Default.FlatPitchByDefault;
+            var melody = Preferences.Default.MelodyImport;
+            MelodyDirection = (int)melody.Direction;
+            MelodyRegister = (int)melody.Register;
+            MelodyUnmatched = (int)melody.UnmatchedRole;
+            MelodyChromatic = (int)melody.Chromatic;
+            MelodyPreview = melody.Preview;
             ReduceAnimations = Preferences.Default.ReduceAnimations;
             ShowPlaybackNoteHighlight = Preferences.Default.ShowPlaybackNoteHighlight;
             ShowPlaybackNoteBounce = Preferences.Default.ShowPlaybackNoteBounce;
@@ -425,6 +437,16 @@ namespace OpenUtau.App.ViewModels {
                     Preferences.Default.FlatPitchByDefault = flatPitch;
                     Preferences.Save();
                 });
+            PersistOn(this.WhenAnyValue(vm => vm.MelodyDirection),
+                value => Preferences.Default.MelodyImport.Direction = (MelodyDirectionPolicy)value);
+            PersistOn(this.WhenAnyValue(vm => vm.MelodyRegister),
+                value => Preferences.Default.MelodyImport.Register = (MelodyRegisterPolicy)value);
+            PersistOn(this.WhenAnyValue(vm => vm.MelodyUnmatched),
+                value => Preferences.Default.MelodyImport.UnmatchedRole = (MelodyFallbackPolicy)value);
+            PersistOn(this.WhenAnyValue(vm => vm.MelodyChromatic),
+                value => Preferences.Default.MelodyImport.Chromatic = (MelodyFallbackPolicy)value);
+            PersistOn(this.WhenAnyValue(vm => vm.MelodyPreview),
+                value => Preferences.Default.MelodyImport.Preview = value);
             this.WhenAnyValue(vm => vm.ShowPlaybackNoteHighlight)
                 .Skip(1)
                 .Subscribe(showPlaybackNoteHighlight => {

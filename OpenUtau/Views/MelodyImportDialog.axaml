@@ -1,0 +1,109 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="using:OpenUtau.App.ViewModels"
+        mc:Ignorable="d" d:DesignWidth="980" d:DesignHeight="700"
+        x:DataType="vm:MelodyImportViewModel"
+        x:Class="OpenUtau.App.Views.MelodyImportDialog"
+        Icon="/Assets/open-utau.ico"
+        Title="Melody import (role-based)"
+        WindowStartupLocation="CenterScreen"
+        MinWidth="860" MinHeight="600" Width="1000" Height="720">
+  <Grid Margin="{Binding $parent[Window].WindowDecorationMargin}" RowDefinitions="Auto,Auto,Auto,*,Auto">
+    <Grid Grid.Row="0" ColumnDefinitions="Auto,12,*" Margin="8,8,8,4">
+      <Button Content="Choose MIDI / MusicXML" Click="OnChooseFile"/>
+      <TextBlock Grid.Column="2" Text="{Binding FilePath}" VerticalAlignment="Center"
+                 TextTrimming="CharacterEllipsis" Opacity="0.8"/>
+    </Grid>
+
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,8,*,16,Auto,8,90,8,Auto,8,Auto" Margin="8,0,8,4">
+      <TextBlock Text="Source track" VerticalAlignment="Center"/>
+      <ComboBox Grid.Column="2" ItemsSource="{Binding SourceParts}" SelectedIndex="{Binding SourcePartIndex}"/>
+      <TextBlock Grid.Column="4" Text="Key" VerticalAlignment="Center"/>
+      <ComboBox Grid.Column="6" SelectedIndex="{Binding KeyModeIndex}">
+        <ComboBoxItem Content="Auto"/>
+        <ComboBoxItem Content="Fixed"/>
+      </ComboBox>
+      <ComboBox Grid.Column="8" ItemsSource="{Binding KeyTonics}" SelectedIndex="{Binding KeyTonicIndex}" Width="70"/>
+      <ToggleSwitch Grid.Column="10" IsChecked="{Binding KeyMinor}" OnContent="Minor" OffContent="Major"/>
+    </Grid>
+
+    <Grid Grid.Row="2" ColumnDefinitions="*,16,*" Margin="8,0,8,6">
+      <StackPanel Grid.Column="0" Spacing="4">
+        <TextBlock Text="Target tuning system"/>
+        <ComboBox ItemsSource="{Binding Systems}" SelectedIndex="{Binding SystemIndex}"/>
+        <TextBlock Text="Target scale"/>
+        <ComboBox ItemsSource="{Binding Scales}" SelectedIndex="{Binding ScaleIndex}"/>
+        <TextBlock Text="Target tonic"/>
+        <ComboBox ItemsSource="{Binding TonicLabels}" SelectedIndex="{Binding TonicIndex}"/>
+      </StackPanel>
+      <StackPanel Grid.Column="2" Spacing="4">
+        <TextBlock Text="Mapping strategy"/>
+        <ComboBox SelectedIndex="{Binding MappingStrategyIndex}">
+          <ComboBoxItem Content="Role-first with degree fallback"/>
+          <ComboBoxItem Content="Degree-first"/>
+          <ComboBoxItem Content="Hybrid"/>
+        </ComboBox>
+        <TextBlock Text="Role layer"/>
+        <ComboBox SelectedIndex="{Binding RoleLayerIndex}">
+          <ComboBoxItem Content="Degree roles"/>
+          <ComboBoxItem Content="Degree + function"/>
+        </ComboBox>
+        <TextBlock Text="Melodic direction (tie-breaker)"/>
+        <ComboBox SelectedIndex="{Binding DirectionIndex}">
+          <ComboBoxItem Content="Nearest to source"/>
+          <ComboBoxItem Content="Prefer up"/>
+          <ComboBoxItem Content="Prefer down"/>
+          <ComboBoxItem Content="Follow contour"/>
+          <ComboBoxItem Content="Off"/>
+        </ComboBox>
+        <TextBlock Text="Register policy"/>
+        <ComboBox SelectedIndex="{Binding RegisterIndex}">
+          <ComboBoxItem Content="Nearest to source (recommended)"/>
+          <ComboBoxItem Content="Period to period"/>
+          <ComboBoxItem Content="Clamped"/>
+        </ComboBox>
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+          <StackPanel Grid.Column="0" Spacing="2">
+            <TextBlock Text="Unmatched role"/>
+            <ComboBox SelectedIndex="{Binding UnmatchedIndex}">
+              <ComboBoxItem Content="Nearest"/>
+              <ComboBoxItem Content="Chromatic"/>
+              <ComboBoxItem Content="Keep frequency"/>
+              <ComboBoxItem Content="Skip"/>
+              <ComboBoxItem Content="Flag"/>
+            </ComboBox>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="2">
+            <TextBlock Text="Chromatic notes"/>
+            <ComboBox SelectedIndex="{Binding ChromaticIndex}">
+              <ComboBoxItem Content="Nearest"/>
+              <ComboBoxItem Content="Chromatic"/>
+              <ComboBoxItem Content="Keep frequency"/>
+              <ComboBoxItem Content="Skip"/>
+              <ComboBoxItem Content="Flag"/>
+            </ComboBox>
+          </StackPanel>
+        </Grid>
+        <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0">
+          <TextBlock Text="Preview before applying" VerticalAlignment="Center"/>
+          <ToggleSwitch Grid.Column="1" IsChecked="{Binding PreviewEnabled}"/>
+        </Grid>
+      </StackPanel>
+    </Grid>
+
+    <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                  Margin="8,0,8,6">
+      <TextBox Text="{Binding PreviewText}" IsReadOnly="True" AcceptsReturn="True"
+               FontFamily="Consolas" FontSize="11"/>
+    </ScrollViewer>
+
+    <Grid Grid.Row="4" ColumnDefinitions="*,Auto,8,Auto,8,Auto" Margin="8,0,8,8">
+      <TextBlock Text="{Binding Status}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+      <Button Grid.Column="1" Content="Analyze" Click="OnAnalyze"/>
+      <Button Grid.Column="3" Content="Apply" Click="OnApply" IsEnabled="{Binding CanApply}"/>
+      <Button Grid.Column="5" Content="Cancel" Click="OnCancel"/>
+    </Grid>
+  </Grid>
+</Window>

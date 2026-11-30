@@ -473,6 +473,14 @@ namespace OpenUtau.App.Views {
             ValidateTracksVoiceColor();
         }
 
+        async void OnMenuImportMelody(object sender, RoutedEventArgs args) {
+            var dialog = new MelodyImportDialog();
+            await dialog.ShowDialog(this);
+            DocManager.Inst.ExecuteCmd(new ValidateProjectNotification());
+            DocManager.Inst.ExecuteCmd(new WaveformReadyNotification());
+            MessageBus.Current.SendMessage(new TracksRefreshEvent());
+        }
+
         async void OnMenuImportAudio(object sender, RoutedEventArgs args) {
             var files = await FilePicker.OpenFilesAboutProject(
                 this, "menu.file.importaudio", FilePicker.AudioFiles);

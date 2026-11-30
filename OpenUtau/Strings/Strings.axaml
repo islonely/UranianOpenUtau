@@ -474,6 +474,7 @@ Do you want to continue by splitting at the nearest position after current playh
   <system:String x:Key="menu.file.exportwav">Export Wav Files</system:String>
   <system:String x:Key="menu.file.exportwavto">Export Wav Files To...</system:String>
   <system:String x:Key="menu.file.importaudio">Import Audio...</system:String>
+  <system:String x:Key="menu.file.importmelody">Melody (role-based)...</system:String>
   <system:String x:Key="menu.file.importmidi">Import Midi...</system:String>
   <system:String x:Key="menu.file.importmidi.drywetmidi">DryWetMidi Importer</system:String>
   <system:String x:Key="menu.file.importmidi.naudio">Naudio Importer</system:String>
@@ -835,6 +836,7 @@ Warning: this option removes custom presets.</system:String>
   <system:String x:Key="prefs.diffsinger">DiffSinger</system:String>
   <system:String x:Key="prefs.editing">Editing</system:String>
   <system:String x:Key="prefs.general">General</system:String>
+  <system:String x:Key="prefs.melodyimport">Melody import</system:String>
   <system:String x:Key="prefs.general.sinewhennosinger">Play sine tone when no singer is selected</system:String>
   <system:String x:Key="prefs.note.restart">Note: please restart OpenUtau after changing this item.</system:String>
   <system:String x:Key="prefs.otoeditor">Oto Editor</system:String>

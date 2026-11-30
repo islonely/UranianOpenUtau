@@ -97,6 +97,12 @@
               <TextBlock Text="Interval pattern (wrap-inclusive, must total divisions)"/>
               <TextBox Text="{Binding EditScalePattern}" IsEnabled="{Binding IsScaleEditable}"/>
               <TextBlock Text="{Binding EditScalePatternInfo}" FontSize="11" Opacity="0.8" TextWrapping="Wrap"/>
+              <TextBlock Text="Role per degree (space separated, '-' for none)"/>
+              <TextBox Text="{Binding EditScaleRoles}" IsEnabled="{Binding IsScaleEditable}"
+                       ToolTip.Tip="tonic supertonic mediant subdominant dominant submediant leadingtone · or custom ids"/>
+              <TextBlock Text="Role ids: tonic, supertonic, mediant, subdominant, dominant, submediant, leadingtone; use '-' for none."
+                         FontSize="10" Opacity="0.6" TextWrapping="Wrap"/>
+              <Button Content="Use degree roles" Click="OnUseDegreeRoles" IsEnabled="{Binding IsScaleEditable}"/>
               <ItemsControl ItemsSource="{Binding EditScaleDegrees}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
@@ -106,8 +112,9 @@
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:ScaleDegreeChip">
                     <Border Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
-                            CornerRadius="3" Padding="5,1" Margin="0,0,4,4">
-                      <TextBlock Text="{Binding Label}" FontSize="11"/>
+                            CornerRadius="3" Padding="5,1" Margin="0,0,4,4"
+                            ToolTip.Tip="{Binding Role}">
+                      <TextBlock Text="{Binding Tooltip}" FontSize="11"/>
                     </Border>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>

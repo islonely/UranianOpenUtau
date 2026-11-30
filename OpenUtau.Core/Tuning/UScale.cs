@@ -16,6 +16,8 @@ namespace OpenUtau.Core.Tuning {
         public string name = string.Empty;
         public int divisions = 17;
         public int[] degrees = Array.Empty<int>();
+        /// <summary>Optional role metadata (degree/function tags) used by the melody lab.</summary>
+        public List<UScaleRole>? roles;
         public int defaultTonic = 0;
         public bool builtin = false;
         public int version = SchemaVersion;
@@ -29,6 +31,7 @@ namespace OpenUtau.Core.Tuning {
                 name = name,
                 divisions = divisions,
                 degrees = (int[])degrees.Clone(),
+                roles = roles?.Select(role => role.Clone()).ToList(),
                 defaultTonic = defaultTonic,
                 builtin = builtin,
                 version = version,
@@ -59,21 +62,48 @@ namespace OpenUtau.Core.Tuning {
             if (defaultTonic < 0 || defaultTonic >= divisions) {
                 issues.Add("Default tonic must be a valid pitch index.");
             }
+            if (roles != null) {
+                foreach (var role in roles) {
+                    if (role == null) {
+                        issues.Add("Scale roles must not be null.");
+                        continue;
+                    }
+                    if (role.degree < 0 || role.degree >= divisions) {
+                        issues.Add($"Role degree {role.degree} is outside this scale.");
+                    }
+                    if (string.IsNullOrWhiteSpace(role.role)) {
+                        issues.Add("A scale role must have a role id.");
+                    }
+                }
+            }
             return issues;
         }
 
         [JsonIgnore] public bool IsValid => Validate().Count == 0;
 
         public UScale Normalized() {
+            int[] normalizedDegrees = NormalizeDegrees(degrees, divisions);
             return new UScale {
                 id = id,
                 name = name.Trim(),
                 divisions = divisions,
-                degrees = NormalizeDegrees(degrees, divisions),
+                degrees = normalizedDegrees,
+                roles = roles?
+                    .Where(role => normalizedDegrees.Contains(role.degree))
+                    .Select(role => role.Clone())
+                    .ToList(),
                 defaultTonic = UTuningConfig.Mod(defaultTonic, divisions),
                 builtin = builtin,
                 version = version,
             };
+        }
+
+        public IEnumerable<UScaleRole> RolesForDegree(int degree) {
+            return roles?.Where(role => role.degree == degree) ?? Enumerable.Empty<UScaleRole>();
+        }
+
+        public string? PrimaryRoleForDegree(int degree) {
+            return RolesForDegree(degree).Select(role => role.role).FirstOrDefault();
         }
 
         public bool Contains(int absolutePitchIndex, int tonic) {

@@ -56,6 +56,14 @@ namespace OpenUtau.App.ViewModels {
             }
         }
         [Reactive] public partial string EditScalePatternInfo { get; set; } = string.Empty;
+        private string editScaleRoles = string.Empty;
+        public string EditScaleRoles {
+            get => editScaleRoles;
+            set {
+                this.RaiseAndSetIfChanged(ref editScaleRoles, value);
+                UpdateScalePreview();
+            }
+        }
         [Reactive] public partial int EditScaleTonic { get; set; }
         public ObservableCollection<ScaleDegreeChip> EditScaleDegrees { get; } = new();
         [Reactive] public partial string Error { get; set; } = string.Empty;
@@ -85,12 +93,33 @@ namespace OpenUtau.App.ViewModels {
             }
             int divisions = SelectedSystem.config.divisions;
             var result = UScale.ParseIntervalPattern(EditScalePattern, divisions);
-            foreach (int degree in result.Degrees) {
-                EditScaleDegrees.Add(new ScaleDegreeChip(degree.ToString(), degree == 0));
+            string[] roles = SplitRoles();
+            for (int i = 0; i < result.Degrees.Length; i++) {
+                string role = i < roles.Length && roles[i] != "-" ? roles[i] : string.Empty;
+                EditScaleDegrees.Add(new ScaleDegreeChip(result.Degrees[i].ToString(), result.Degrees[i] == 0, role));
             }
             EditScalePatternInfo = result.IsValid
                 ? $"{result.Degrees.Length} degrees · intervals total {result.Total}/{divisions}"
                 : string.Join(" ", result.Issues);
+        }
+
+        string[] SplitRoles() {
+            return string.IsNullOrWhiteSpace(EditScaleRoles)
+                ? Array.Empty<string>()
+                : EditScaleRoles.Split(new[] { ' ', '\t', ',', ';', '·' }, StringSplitOptions.RemoveEmptyEntries);
+        }
+
+        public void UseDegreeRoles() {
+            if (SelectedSystem == null) {
+                return;
+            }
+            var result = UScale.ParseIntervalPattern(EditScalePattern, SelectedSystem.config.divisions);
+            if (!result.IsValid) {
+                ScaleError = string.Join(" ", result.Issues);
+                return;
+            }
+            EditScaleRoles = string.Join(" ", result.Degrees.Select((degree, index) =>
+                index < UScaleRoleIds.DegreeRoles.Length ? UScaleRoleIds.DegreeRoles[index] : "-"));
         }
 
         public void RefreshSystems(string? selectId = null) {
@@ -144,6 +173,7 @@ namespace OpenUtau.App.ViewModels {
             if (scale == null) {
                 EditScaleName = string.Empty;
                 EditScalePattern = string.Empty;
+                EditScaleRoles = string.Empty;
                 EditScaleTonic = 0;
                 EditScaleDegrees.Clear();
                 EditScalePatternInfo = string.Empty;
@@ -154,6 +184,12 @@ namespace OpenUtau.App.ViewModels {
             }
             EditScaleName = scale.name;
             EditScalePattern = scale.IntervalPattern();
+            bool hasRoles = scale.roles != null && scale.roles.Count > 0;
+            EditScaleRoles = hasRoles
+                ? string.Join(" ", scale.degrees.Select(degree =>
+                    scale.PrimaryRoleForDegree(degree) ?? "-"))
+                : string.Join(" ", scale.degrees.Select((degree, index) =>
+                    index < UScaleRoleIds.DegreeRoles.Length ? UScaleRoleIds.ForOrdinal(index) : "-"));
             EditScaleTonic = scale.defaultTonic;
             UpdateScalePreview();
             ScaleError = string.Empty;
@@ -260,6 +296,9 @@ namespace OpenUtau.App.ViewModels {
             foreach (var scale in system.scales) {
                 scale.divisions = config.divisions;
                 scale.degrees = UScale.NormalizeDegrees(scale.degrees, config.divisions);
+                scale.roles = scale.roles?
+                    .Where(role => scale.degrees.Contains(role.degree))
+                    .ToList();
                 scale.defaultTonic = scale.degrees.Length > 0
                     ? UTuningConfig.Mod(scale.defaultTonic, config.divisions)
                     : 0;
@@ -331,9 +370,24 @@ namespace OpenUtau.App.ViewModels {
                 ScaleError = string.Join(" ", result.Issues);
                 return;
             }
+            string[] roleTokens = SplitRoles()
+                .Select(token => token == "-" ? "-" : token.Trim().ToLowerInvariant())
+                .ToArray();
+            if (roleTokens.Length > 0 && roleTokens.Length != result.Degrees.Length) {
+                // The degree count changed, so the old role row no longer lines
+                // up. Save the degrees without roles rather than blocking.
+                roleTokens = Array.Empty<string>();
+            }
             var scale = SelectedScale.Clone();
             scale.name = string.IsNullOrWhiteSpace(EditScaleName) ? scale.name : EditScaleName.Trim();
             scale.degrees = result.Degrees;
+            scale.roles = roleTokens.Length == 0
+                ? null
+                : result.Degrees
+                    .Select((degree, index) => (degree, role: roleTokens[index]))
+                    .Where(pair => pair.role != "-" && !string.IsNullOrWhiteSpace(pair.role))
+                    .Select(pair => new UScaleRole { degree = pair.degree, role = pair.role })
+                    .ToList();
             scale.defaultTonic = EditScaleTonic;
             scale.divisions = SelectedSystem.config.divisions;
             try {
@@ -414,10 +468,13 @@ namespace OpenUtau.App.ViewModels {
     public sealed class ScaleDegreeChip {
         public string Label { get; }
         public bool IsTonic { get; }
+        public string Role { get; }
+        public string Tooltip => string.IsNullOrEmpty(Role) ? Label : $"{Label} · {Role}";
 
-        public ScaleDegreeChip(string label, bool isTonic) {
+        public ScaleDegreeChip(string label, bool isTonic, string role = "") {
             Label = label;
             IsTonic = isTonic;
+            Role = role;
         }
     }
 }

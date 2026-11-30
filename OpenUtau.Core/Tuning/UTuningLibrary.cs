@@ -73,6 +73,9 @@ namespace OpenUtau.Core.Tuning {
             foreach (var scale in copy.scales) {
                 scale.builtin = false;
                 scale.divisions = copy.config.divisions;
+                if (scale.roles != null) {
+                    scale.roles = scale.roles.Where(role => scale.degrees.Contains(role.degree)).ToList();
+                }
             }
             if (copy.defaultScaleId != null && copy.FindScale(copy.defaultScaleId) == null) {
                 copy.defaultScaleId = null;
@@ -96,6 +99,9 @@ namespace OpenUtau.Core.Tuning {
             copy.updatedAt = NowIso();
             foreach (var scale in copy.scales) {
                 scale.divisions = copy.config.divisions;
+                if (scale.roles != null) {
+                    scale.roles = scale.roles.Where(role => scale.degrees.Contains(role.degree)).ToList();
+                }
             }
             if (copy.defaultScaleId != null && copy.FindScale(copy.defaultScaleId) == null) {
                 copy.defaultScaleId = null;
@@ -123,6 +129,9 @@ namespace OpenUtau.Core.Tuning {
             var copy = scale.Clone();
             copy.builtin = false;
             copy.divisions = system.config.divisions;
+            if (copy.roles != null) {
+                copy.roles = copy.roles.Where(role => copy.degrees.Contains(role.degree)).ToList();
+            }
             if (string.IsNullOrWhiteSpace(copy.id)) {
                 copy.id = $"user-scale-{Guid.NewGuid():N}";
             }
@@ -149,6 +158,9 @@ namespace OpenUtau.Core.Tuning {
             var copy = scale.Clone();
             copy.builtin = existing.builtin;
             copy.divisions = system.config.divisions;
+            if (copy.roles != null) {
+                copy.roles = copy.roles.Where(role => copy.degrees.Contains(role.degree)).ToList();
+            }
             var issues = copy.Validate();
             if (issues.Count > 0) {
                 throw new ArgumentException(string.Join(" ", issues));
@@ -365,7 +377,12 @@ namespace OpenUtau.Core.Tuning {
             var system = CreateBase(
                 "builtin-17-edt", "17-EDT", UTuningConfig.CreateSeventeenEdt());
             AddGenericScales(system);
-            AddScale(system, "uranian-diatonic", "Uranian Diatonic", new[] { 0, 3, 5, 8, 10, 13, 15 });
+            AddScale(system, "uranian-diatonic", "Uranian Diatonic", new[] { 0, 3, 5, 8, 10, 13, 15 },
+                roleIds: new[] {
+                    UScaleRoleIds.Tonic, UScaleRoleIds.Supertonic, UScaleRoleIds.Mediant,
+                    UScaleRoleIds.Subdominant, UScaleRoleIds.Dominant,
+                    UScaleRoleIds.Submediant, UScaleRoleIds.Leadingtone,
+                });
             AddScale(system, "uranian-pentatonic", "Uranian Pentatonic", new[] { 0, 3, 5, 10, 13 });
             AddScale(system, "open-triad", "Open Triad", new[] { 0, 4, 7, 10, 13 });
             return system;
@@ -375,8 +392,14 @@ namespace OpenUtau.Core.Tuning {
             var system = CreateBase(
                 "builtin-12-edo", "12-EDO", UTuningConfig.CreateStandardTwelveEdo());
             AddGenericScales(system);
-            AddScale(system, "major", "Major", new[] { 0, 2, 4, 5, 7, 9, 11 }, defaultTonic: 3);
-            AddScale(system, "natural-minor", "Natural Minor", new[] { 0, 2, 3, 5, 7, 8, 10 }, defaultTonic: 0);
+            AddScale(system, "major", "Major", new[] { 0, 2, 4, 5, 7, 9, 11 }, defaultTonic: 3,
+                roleIds: UScaleRoleIds.DegreeRoles);
+            AddScale(system, "natural-minor", "Natural Minor", new[] { 0, 2, 3, 5, 7, 8, 10 }, defaultTonic: 0,
+                roleIds: new[] {
+                    UScaleRoleIds.Tonic, UScaleRoleIds.Supertonic, UScaleRoleIds.Mediant,
+                    UScaleRoleIds.Subdominant, UScaleRoleIds.Dominant,
+                    UScaleRoleIds.Submediant, UScaleRoleIds.Subtonic,
+                });
             return system;
         }
 
@@ -422,16 +445,27 @@ namespace OpenUtau.Core.Tuning {
             }
         }
 
-        static void AddScale(UTuningSystem system, string slug, string name, int[] degrees, int defaultTonic = 0) {
+        static void AddScale(UTuningSystem system, string slug, string name, int[] degrees,
+                int defaultTonic = 0, string[]? roleIds = null) {
             system.scales.Add(new UScale {
                 id = $"{system.id}-{slug}",
                 name = name,
                 divisions = system.config.divisions,
                 degrees = degrees,
+                roles = RoleList(degrees, roleIds),
                 defaultTonic = defaultTonic,
                 builtin = true,
                 version = UScale.SchemaVersion,
             });
+        }
+
+        static List<UScaleRole>? RoleList(int[] degrees, string[]? roleIds) {
+            if (roleIds == null || roleIds.Length != degrees.Length) {
+                return null;
+            }
+            return degrees
+                .Select((degree, index) => new UScaleRole { degree = degree, role = roleIds[index] })
+                .ToList();
         }
 
         static string NowIso() {

@@ -1158,6 +1158,10 @@ values; the Lab only chooses *which* tuning step each source note becomes.
 This is the previously deferred Lab, now specified. The first release covers a
 monophonic melody; polyphony and full chord/voice-leading work are phased.
 
+**Status:** Phase A is implemented in this fork (see §20). The analyzer also
+tags a coarse tonic/subdominant/dominant function per note; full
+chord/roman-numeral analysis and polyphony remain phases B/C.
+
 ### 12.1 Scope and objective
 
 - Input: MIDI or MusicXML.
@@ -1864,12 +1868,16 @@ far. It is not part of the original design contract.
   `global.json` pins the .NET 10 SDK (any 10.0.x feature band) so a missing SDK
   fails clearly instead of with `NETSDK1045`. Cross-platform builds remain the
   existing CI matrix (Windows/macOS/Linux); the tuning code is platform-agnostic.
+- [x] Melody Transfer Lab Phase A: MIDI/MusicXML import, key/degree analysis,
+  scale-role metadata + role editor, function-preserving mapping (role-first,
+  nearest-to-source register, direction tie-break, fallbacks), preview/apply,
+  and persisted settings (Preferences → Melody import and the import dialog).
 
 ### Still to do
 
-- [ ] Melody Transfer Lab (role-based, function-preserving import) per §12:
-  specified but not yet implemented. Phase A is the MIDI/MusicXML role import;
-  phases B/C add chord-function analysis and polyphony/voice-leading.
+- [ ] Melody Transfer Lab Phase B/C: full chord/roman-numeral analysis,
+  modulation-aware mapping beyond the first MusicXML key, polyphony and
+  voice-leading, velocity carry, and sidecar analysis.
 - [ ] Model-engine measurements for Enunu, Vogen and Voicevox against their
   engines/models. DiffSinger, Classic, Worldline, Hifisampler and Sine are
   documented and covered.

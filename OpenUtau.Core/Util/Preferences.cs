@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json.Serialization;
+using OpenUtau.Core.Melody;
 using OpenUtau.Core.Render;
 using Serilog;
 
@@ -252,6 +253,8 @@ namespace OpenUtau.Core.Util {
             /// flagged as foreign. Default: muted.
             /// </summary>
             public bool PlayForeignNotes = false;
+            /// <summary>Defaults for role-based MIDI/MusicXML melody import.</summary>
+            public MelodyImportSettings MelodyImport = new MelodyImportSettings();
             /// <summary>Legacy; migrated to <see cref="RealTimePitchMode"/> on load.</summary>
             public bool RealTimePitchGeneration = false;
             public int RealTimePitchMode = (int)LivePitchMode.Off;
