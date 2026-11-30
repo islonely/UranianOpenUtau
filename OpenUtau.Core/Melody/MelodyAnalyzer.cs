@@ -8,6 +8,7 @@ namespace OpenUtau.Core.Melody {
     public sealed class SourceMelodyNote {
         public int Index;
         public int Position;
+        public int AbsolutePosition;
         public int Duration;
         public int Midi;
         public string Lyric = string.Empty;
@@ -35,6 +36,10 @@ namespace OpenUtau.Core.Melody {
         public bool IsChromatic;
         public double Confidence;
         public List<string> Flags = new List<string>();
+        public bool HasHarmony;
+        public string RomanNumeral = string.Empty;
+        public string ChordQuality = string.Empty;
+        public int ChordRootDegree;
 
         public string DegreeName => Degree > 0 ? Degree.ToString() : "?";
         public override string ToString() =>
@@ -45,6 +50,7 @@ namespace OpenUtau.Core.Melody {
         public List<SourceMelodyNote> SourceNotes = new List<SourceMelodyNote>();
         public List<MelodyKeySection> KeySections = new List<MelodyKeySection>();
         public List<AnalyzedMelodyNote> AnalyzedNotes = new List<AnalyzedMelodyNote>();
+        public List<SourceChord> Chords = new List<SourceChord>();
         public List<string> Warnings = new List<string>();
     }
 
@@ -80,6 +86,7 @@ namespace OpenUtau.Core.Melody {
                 analysis.SourceNotes.Add(new SourceMelodyNote {
                     Index = index++,
                     Position = note.position,
+                    AbsolutePosition = part.position + note.position,
                     Duration = note.duration,
                     Midi = note.tone,
                     Lyric = note.lyric ?? string.Empty,
@@ -116,14 +123,57 @@ namespace OpenUtau.Core.Melody {
                 analysis.KeySections.AddRange(DetectSections(sourceProject, analysis.SourceNotes));
             }
 
+            analysis.Chords = MelodyChordAnalyzer.Analyze(
+                CollectChordNotes(sourceProject),
+                part.position,
+                analysis.KeySections,
+                Math.Max(5, sourceProject.resolution / 16));
+
             foreach (var source in analysis.SourceNotes) {
-                analysis.AnalyzedNotes.Add(AnalyzeNote(source, SectionFor(analysis.KeySections, source.Position), settings));
+                var analyzed = AnalyzeNote(source, SectionFor(analysis.KeySections, source.Position), settings);
+                var chord = analysis.Chords.FirstOrDefault(candidate =>
+                    candidate.Quality != "unknown"
+                    && source.AbsolutePosition >= candidate.Start
+                    && source.AbsolutePosition < candidate.End);
+                if (chord != null && !string.IsNullOrEmpty(chord.RomanNumeral)) {
+                    analyzed.HasHarmony = true;
+                    analyzed.RomanNumeral = chord.RomanNumeral;
+                    analyzed.ChordQuality = chord.Quality;
+                    analyzed.ChordRootDegree = chord.RootDegree;
+                    if (!string.IsNullOrEmpty(chord.FunctionRole)) {
+                        analyzed.FunctionRole = chord.FunctionRole;
+                    }
+                    if (chord.Confidence < 0.75) {
+                        analyzed.Flags.Add("uncertain-chord");
+                    }
+                }
+                analysis.AnalyzedNotes.Add(analyzed);
             }
             int chromatic = analysis.AnalyzedNotes.Count(note => note.IsChromatic);
             if (chromatic > 0) {
                 analysis.Warnings.Add($"{chromatic} note(s) are outside the detected key and were flagged as chromatic.");
             }
             return analysis;
+        }
+
+        static List<SourceMelodyNote> CollectChordNotes(UProject project) {
+            var result = new List<SourceMelodyNote>();
+            foreach (var voicePart in project.parts.OfType<UVoicePart>()) {
+                foreach (var note in voicePart.notes) {
+                    if (IsRest(note.lyric)) {
+                        continue;
+                    }
+                    result.Add(new SourceMelodyNote {
+                        Position = note.position,
+                        AbsolutePosition = voicePart.position + note.position,
+                        Duration = note.duration,
+                        Midi = note.tone,
+                        Lyric = note.lyric ?? string.Empty,
+                        SourceTrack = voicePart.trackNo,
+                    });
+                }
+            }
+            return result;
         }
 
         static bool IsRest(string? lyric) {

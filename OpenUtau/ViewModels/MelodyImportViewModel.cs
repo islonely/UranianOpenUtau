@@ -250,8 +250,11 @@ namespace OpenUtau.App.ViewModels {
                 string target = note.Skipped
                     ? "skipped"
                     : $"{note.PitchIndex} (step {note.Step}, {note.Frequency:0.00} Hz)";
+                string harmony = note.Analyzed.HasHarmony
+                    ? $"  [{note.Analyzed.RomanNumeral} {note.Analyzed.FunctionRole}]"
+                    : string.Empty;
                 string flags = note.Flags.Count > 0 ? " [" + string.Join(", ", note.Flags) + "]" : string.Empty;
-                lines.Add($"{sourceName}  {note.Analyzed.DegreeName} {note.Analyzed.DegreeRole}  ->  {target}{flags}");
+                lines.Add($"{sourceName}  {note.Analyzed.DegreeName} {note.Analyzed.DegreeRole}{harmony}  ->  {target}{flags}");
             }
             if (result.Mapping.Notes.Count > 300) {
                 lines.Add($"… {result.Mapping.Notes.Count - 300} more note(s) not shown.");

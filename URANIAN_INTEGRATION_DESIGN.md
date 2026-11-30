@@ -1158,9 +1158,10 @@ values; the Lab only chooses *which* tuning step each source note becomes.
 This is the previously deferred Lab, now specified. The first release covers a
 monophonic melody; polyphony and full chord/voice-leading work are phased.
 
-**Status:** Phase A is implemented in this fork (see §20). The analyzer also
-tags a coarse tonic/subdominant/dominant function per note; full
-chord/roman-numeral analysis and polyphony remain phases B/C.
+**Status:** Phase A and the chord/roman-numeral part of Phase B are implemented
+in this fork (see §20): chords across all source tracks produce roman numerals
+and tonic/subdominant/dominant functions that feed the mapping. Polyphony/
+voice-leading, modulation-aware MusicXML keys, and velocity carry remain.
 
 ### 12.1 Scope and objective
 
@@ -1872,12 +1873,15 @@ far. It is not part of the original design contract.
   scale-role metadata + role editor, function-preserving mapping (role-first,
   nearest-to-source register, direction tie-break, fallbacks), preview/apply,
   and persisted settings (Preferences → Melody import and the import dialog).
+- [x] Melody Transfer Lab Phase B (chords): chords are grouped across all
+  source tracks, matched to major/minor/diminished/augmented/seventh/sus
+  templates, labelled with roman numerals and inversions, and mapped to a
+  tonic/subdominant/dominant function that feeds the function role layer.
 
 ### Still to do
 
-- [ ] Melody Transfer Lab Phase B/C: full chord/roman-numeral analysis,
-  modulation-aware mapping beyond the first MusicXML key, polyphony and
-  voice-leading, velocity carry, and sidecar analysis.
+- [ ] Melody Transfer Lab Phase B/C (rest): modulation-aware MusicXML keys,
+  polyphony and voice-leading transfer, velocity carry, and sidecar analysis.
 - [ ] Model-engine measurements for Enunu, Vogen and Voicevox against their
   engines/models. DiffSinger, Classic, Worldline, Hifisampler and Sine are
   documented and covered.

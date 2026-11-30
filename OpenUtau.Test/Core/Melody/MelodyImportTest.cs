@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using OpenUtau.Core.Format;
@@ -136,6 +137,122 @@ namespace OpenUtau.Core.Melody {
             Assert.Equal(scale.roles!.Count, restoredScale.roles!.Count);
             Assert.Contains(restoredScale.roles!, role =>
                 role.degree == 4 && role.role == UScaleRoleIds.Mediant);
+        }
+
+        static (UProject project, UVoicePart melody) BuildHarmonyFixture() {
+            var project = new UProject();
+            var melody = new UVoicePart { trackNo = 0, position = 0 };
+            var harmony = new UVoicePart { trackNo = 1, position = 0 };
+            project.parts.Add(melody);
+            project.parts.Add(harmony);
+            int[] roots = { 60, 65, 67 };
+            int[][] triads = {
+                new[] { 60, 64, 67 },
+                new[] { 65, 69, 72 },
+                new[] { 67, 71, 74 },
+            };
+            for (int i = 0; i < roots.Length; i++) {
+                var melodyNote = project.CreateNote(roots[i], i * 480, 480);
+                melodyNote.lyric = "a";
+                melody.notes.Add(melodyNote);
+                foreach (int midi in triads[i]) {
+                    var harmonyNote = project.CreateNote(midi, i * 480, 480);
+                    harmonyNote.lyric = "a";
+                    harmony.notes.Add(harmonyNote);
+                }
+            }
+            return (project, melody);
+        }
+
+        [Fact]
+        public void ChordAnalyzerRecognizesRomanNumeralsAndFunctions() {
+            var notes = new List<SourceMelodyNote>();
+            void AddChord(int position, params int[] midis) {
+                foreach (int midi in midis) {
+                    notes.Add(new SourceMelodyNote {
+                        Position = position,
+                        AbsolutePosition = position,
+                        Duration = 480,
+                        Midi = midi,
+                        Lyric = "a",
+                    });
+                }
+            }
+            AddChord(0, 60, 64, 67);
+            AddChord(480, 65, 69, 72);
+            AddChord(960, 67, 71, 74);
+            var key = new MelodyKeySection {
+                StartTick = 0,
+                EndTick = int.MaxValue,
+                TonicPitchClass = 0,
+                Minor = false,
+                Confidence = 1.0,
+            };
+
+            var chords = MelodyChordAnalyzer.Analyze(
+                notes, 0, new List<MelodyKeySection> { key }, 10);
+
+            Assert.Equal(3, chords.Count);
+            Assert.Equal("I", chords[0].RomanNumeral);
+            Assert.Equal(UScaleRoleIds.FunctionTonic, chords[0].FunctionRole);
+            Assert.Equal("IV", chords[1].RomanNumeral);
+            Assert.Equal(UScaleRoleIds.FunctionSubdominant, chords[1].FunctionRole);
+            Assert.Equal("V", chords[2].RomanNumeral);
+            Assert.Equal(UScaleRoleIds.FunctionDominant, chords[2].FunctionRole);
+        }
+
+        [Fact]
+        public void AnalyzerUsesChordFunctionsFromAllTracks() {
+            var (project, melody) = BuildHarmonyFixture();
+            var settings = new MelodyImportSettings {
+                KeyMode = MelodyKeyMode.Fixed,
+                FixedKeyTonic = 0,
+                FixedKeyMinor = false,
+            };
+
+            var analysis = MelodyAnalyzer.Analyze(project, melody, settings);
+
+            Assert.Equal(3, analysis.AnalyzedNotes.Count);
+            Assert.True(analysis.AnalyzedNotes[0].HasHarmony);
+            Assert.Equal(UScaleRoleIds.FunctionTonic, analysis.AnalyzedNotes[0].FunctionRole);
+            Assert.Equal(UScaleRoleIds.FunctionSubdominant, analysis.AnalyzedNotes[1].FunctionRole);
+            Assert.Equal(UScaleRoleIds.FunctionDominant, analysis.AnalyzedNotes[2].FunctionRole);
+        }
+
+        [Fact]
+        public void MapperUsesChordFunctionRolesWithoutDegreeRoles() {
+            var (project, melody) = BuildHarmonyFixture();
+            var analysis = MelodyAnalyzer.Analyze(project, melody, new MelodyImportSettings {
+                KeyMode = MelodyKeyMode.Fixed,
+                FixedKeyTonic = 0,
+                FixedKeyMinor = false,
+            });
+            var system = UTuningLibrary.CreateDefault().DefaultSystem();
+            var scale = new UScale {
+                id = "function-scale",
+                name = "Function",
+                divisions = 17,
+                degrees = new[] { 0, 4, 7 },
+                roles = new List<UScaleRole> {
+                    new UScaleRole { degree = 0, role = UScaleRoleIds.FunctionTonic },
+                    new UScaleRole { degree = 4, role = UScaleRoleIds.FunctionSubdominant },
+                    new UScaleRole { degree = 7, role = UScaleRoleIds.FunctionDominant },
+                },
+            };
+            var settings = new MelodyImportSettings {
+                KeyMode = MelodyKeyMode.Fixed,
+                FixedKeyTonic = 0,
+                FixedKeyMinor = false,
+                RoleLayer = MelodyRoleLayer.DegreeAndFunction,
+            };
+
+            var mapping = MelodyMapper.Map(analysis, system, scale, 0, settings);
+
+            int[] expected = { 0, 4, 7 };
+            for (int i = 0; i < expected.Length; i++) {
+                var (_, pitchIndex) = system.config.SplitStep(mapping.Notes[i].Step);
+                Assert.Equal(expected[i], pitchIndex);
+            }
         }
 
         [Fact]
