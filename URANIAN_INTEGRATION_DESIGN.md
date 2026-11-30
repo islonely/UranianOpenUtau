@@ -1158,10 +1158,10 @@ values; the Lab only chooses *which* tuning step each source note becomes.
 This is the previously deferred Lab, now specified. The first release covers a
 monophonic melody; polyphony and full chord/voice-leading work are phased.
 
-**Status:** Phase A and the chord/roman-numeral part of Phase B are implemented
-in this fork (see §20): chords across all source tracks produce roman numerals
-and tonic/subdominant/dominant functions that feed the mapping. Polyphony/
-voice-leading, modulation-aware MusicXML keys, and velocity carry remain.
+**Status:** Phase A, chord/roman-numeral analysis, modulation-aware MusicXML key
+sections, and multi-track (one target track per source part) import are
+implemented in this fork (see §20). Voice-leading constraints, velocity carry,
+and sidecar analysis remain.
 
 ### 12.1 Scope and objective
 
@@ -1292,7 +1292,8 @@ is shown even when the import did not prompt.
 | Setting | Values | Default |
 |---|---|---|
 | Melody track | auto / ask / specific | auto (highest mean pitch) |
-| Key/tonic | MusicXML / auto-detect / fixed | MusicXML if present, else auto |
+| Import all source tracks | on / off | off (one melodic line) |
+| Key/tonic | MusicXML / auto-detect / fixed | all MusicXML key changes, else auto |
 | Role layer | degree only / degree + function | degree only |
 | Mapping strategy | role-first / degree-first / hybrid | role-first with degree fallback |
 | Direction | nearest / prefer up / prefer down / follow contour / off | nearest |
@@ -1877,11 +1878,15 @@ far. It is not part of the original design contract.
   source tracks, matched to major/minor/diminished/augmented/seventh/sus
   templates, labelled with roman numerals and inversions, and mapped to a
   tonic/subdominant/dominant function that feeds the function role layer.
+- [x] Melody Lab modulation: every MusicXML key change becomes a timed key
+  section using the current time signature; MIDI still uses windowed detection.
+- [x] Melody Lab multi-track import: "Import all source tracks" maps and adds
+  one target track per source part, still as one undo group.
 
 ### Still to do
 
-- [ ] Melody Transfer Lab Phase B/C (rest): modulation-aware MusicXML keys,
-  polyphony and voice-leading transfer, velocity carry, and sidecar analysis.
+- [ ] Melody Transfer Lab Phase C: voice-leading constraints, velocity carry,
+  and sidecar analysis.
 - [ ] Model-engine measurements for Enunu, Vogen and Voicevox against their
   engines/models. DiffSinger, Classic, Worldline, Hifisampler and Sine are
   documented and covered.

@@ -50,5 +50,47 @@ namespace OpenUtau.UiTest {
                 }
             });
         }
+
+        [Fact]
+        public void ImportAllTracksCreatesOneMelodyTrackPerPart() {
+            HeadlessUi.Run(() => {
+                MainWindowTest.InitCore();
+                var project = UstxFormat.Create();
+                DocManager.Inst.ExecuteCmd(new LoadProjectNotification(project));
+
+                string path = Path.Combine(Path.GetTempPath(),
+                    "openutau-ui-melody-all-" + Guid.NewGuid().ToString("N") + ".mid");
+                try {
+                    var source = new UProject();
+                    source.tracks.Add(new UTrack("Harmony") { TrackNo = 1 });
+                    var melody = new UVoicePart { name = "Melody", trackNo = 0, position = 0 };
+                    var harmony = new UVoicePart { name = "Harmony", trackNo = 1, position = 0 };
+                    source.parts.Add(melody);
+                    source.parts.Add(harmony);
+                    int[] roots = { 60, 62, 64 };
+                    for (int i = 0; i < roots.Length; i++) {
+                        var melodyNote = source.CreateNote(roots[i], i * 480, 480);
+                        melodyNote.lyric = "a";
+                        melody.notes.Add(melodyNote);
+                        foreach (int offset in new[] { 0, 4, 7 }) {
+                            var harmonyNote = source.CreateNote(roots[i] + offset, i * 480, 480);
+                            harmonyNote.lyric = "a";
+                            harmony.notes.Add(harmonyNote);
+                        }
+                    }
+                    MidiWriter.Save(path, source);
+
+                    var vm = new MelodyImportViewModel { ImportAllTracks = true };
+                    vm.LoadFile(path);
+                    Assert.True(vm.CanApply, vm.Status + "\n" + vm.PreviewText);
+                    Assert.True(vm.Apply(), vm.Status);
+
+                    Assert.Equal(2, project.tracks.Count(track => track.TrackName.StartsWith("Melody")));
+                    Assert.Equal(2, project.parts.OfType<UVoicePart>().Count());
+                } finally {
+                    File.Delete(path);
+                }
+            });
+        }
     }
 }

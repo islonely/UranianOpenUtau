@@ -76,7 +76,8 @@ namespace OpenUtau.Core.Melody {
 
         public static MelodyAnalysis Analyze(
                 UProject sourceProject, UVoicePart part, MelodyImportSettings settings,
-                int? keyTonicOverride = null, bool? keyMinorOverride = null) {
+                int? keyTonicOverride = null, bool? keyMinorOverride = null,
+                IReadOnlyList<MelodyKeySection>? keySectionsOverride = null) {
             var analysis = new MelodyAnalysis();
             int index = 0;
             foreach (var note in part.notes.OrderBy(note => note.position).ThenBy(note => note.tone)) {
@@ -102,7 +103,31 @@ namespace OpenUtau.Core.Melody {
             int fallbackTonic = UTuningConfig.Mod(settings.FixedKeyTonic, 12);
             bool fallbackMinor = settings.FixedKeyMinor;
 
-            if (fixedKey) {
+            if (keySectionsOverride != null && keySectionsOverride.Count > 0) {
+                var ordered = keySectionsOverride
+                    .OrderBy(section => section.StartTick)
+                    .Select(section => new MelodyKeySection {
+                        StartTick = Math.Max(0, section.StartTick),
+                        EndTick = int.MaxValue,
+                        TonicPitchClass = UTuningConfig.Mod(section.TonicPitchClass, 12),
+                        Minor = section.Minor,
+                        Confidence = section.Confidence,
+                    })
+                    .ToList();
+                for (int i = 0; i < ordered.Count; i++) {
+                    ordered[i].EndTick = i + 1 < ordered.Count ? ordered[i + 1].StartTick : int.MaxValue;
+                }
+                if (ordered[0].StartTick > 0) {
+                    ordered.Insert(0, new MelodyKeySection {
+                        StartTick = 0,
+                        EndTick = ordered[0].StartTick,
+                        TonicPitchClass = ordered[0].TonicPitchClass,
+                        Minor = ordered[0].Minor,
+                        Confidence = ordered[0].Confidence,
+                    });
+                }
+                analysis.KeySections.AddRange(ordered);
+            } else if (fixedKey) {
                 analysis.KeySections.Add(new MelodyKeySection {
                     StartTick = 0,
                     EndTick = int.MaxValue,

@@ -124,6 +124,33 @@ namespace OpenUtau.Core.Melody {
         }
 
         [Fact]
+        public void MusicXmlKeyChangesBecomeTimedSections() {
+            string path = Path.Combine(Path.GetTempPath(), "openutau-keys-" + Guid.NewGuid().ToString("N") + ".musicxml");
+            try {
+                File.WriteAllText(path,
+                    "<score-partwise><part>" +
+                    "<measure number=\"1\"><attributes><divisions>1</divisions>" +
+                    "<time><beats>4</beats><beat-type>4</beat-type></time>" +
+                    "<key><fifths>0</fifths><mode>major</mode></key></attributes></measure>" +
+                    "<measure number=\"2\"><attributes>" +
+                    "<key><fifths>1</fifths><mode>major</mode></key></attributes></measure>" +
+                    "</part></score-partwise>");
+
+                var sections = MelodyImporter.ReadMusicXmlKeySections(path, 480, 0);
+
+                Assert.Equal(2, sections.Count);
+                Assert.Equal(0, sections[0].StartTick);
+                Assert.Equal(0, sections[0].TonicPitchClass);
+                Assert.False(sections[0].Minor);
+                Assert.Equal(1920, sections[1].StartTick);
+                Assert.Equal(7, sections[1].TonicPitchClass);
+                Assert.False(sections[1].Minor);
+            } finally {
+                File.Delete(path);
+            }
+        }
+
+        [Fact]
         public void ScaleRolesRoundTripThroughTheLibrary() {
             var library = UTuningLibrary.CreateDefault();
             var scale = MathScaleWithRoles();

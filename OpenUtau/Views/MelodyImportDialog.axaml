@@ -11,15 +11,18 @@
         WindowStartupLocation="CenterScreen"
         MinWidth="860" MinHeight="600" Width="1000" Height="720">
   <Grid Margin="{Binding $parent[Window].WindowDecorationMargin}" RowDefinitions="Auto,Auto,Auto,*,Auto">
-    <Grid Grid.Row="0" ColumnDefinitions="Auto,12,*" Margin="8,8,8,4">
+    <Grid Grid.Row="0" ColumnDefinitions="Auto,12,*,16,Auto" Margin="8,8,8,4">
       <Button Content="Choose MIDI / MusicXML" Click="OnChooseFile"/>
       <TextBlock Grid.Column="2" Text="{Binding FilePath}" VerticalAlignment="Center"
                  TextTrimming="CharacterEllipsis" Opacity="0.8"/>
+      <CheckBox Grid.Column="4" Content="Import all source tracks" VerticalAlignment="Center"
+                IsChecked="{Binding ImportAllTracks}"/>
     </Grid>
 
     <Grid Grid.Row="1" ColumnDefinitions="Auto,8,*,16,Auto,8,90,8,Auto,8,Auto" Margin="8,0,8,4">
       <TextBlock Text="Source track" VerticalAlignment="Center"/>
-      <ComboBox Grid.Column="2" ItemsSource="{Binding SourceParts}" SelectedIndex="{Binding SourcePartIndex}"/>
+      <ComboBox Grid.Column="2" ItemsSource="{Binding SourceParts}" SelectedIndex="{Binding SourcePartIndex}"
+                IsEnabled="{Binding !ImportAllTracks}"/>
       <TextBlock Grid.Column="4" Text="Key" VerticalAlignment="Center"/>
       <ComboBox Grid.Column="6" SelectedIndex="{Binding KeyModeIndex}">
         <ComboBoxItem Content="Auto"/>

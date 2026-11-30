@@ -73,18 +73,22 @@ namespace OpenUtau.Core.Melody {
             };
             int? keyTonic = null;
             bool? keyMinor = null;
+            List<MelodyKeySection>? keySections = null;
             if (settings.KeyMode == MelodyKeyMode.Fixed) {
                 keyTonic = settings.FixedKeyTonic;
                 keyMinor = settings.FixedKeyMinor;
             } else if (IsMusicXml(file)) {
-                var key = ReadMusicXmlKey(file);
-                if (key.HasValue) {
-                    keyTonic = key.Value.tonic;
-                    keyMinor = key.Value.minor;
+                keySections = ReadMusicXmlKeySections(file, source.resolution, part.position);
+                if (keySections.Count == 0) {
+                    var key = ReadMusicXmlKey(file);
+                    if (key.HasValue) {
+                        keyTonic = key.Value.tonic;
+                        keyMinor = key.Value.minor;
+                    }
                 }
             }
 
-            result.Analysis = MelodyAnalyzer.Analyze(source, part, settings, keyTonic, keyMinor);
+            result.Analysis = MelodyAnalyzer.Analyze(source, part, settings, keyTonic, keyMinor, keySections);
             result.Mapping = MelodyMapper.Map(result.Analysis, system, scale, tonicPitchIndex, settings);
             return result;
         }
@@ -158,23 +162,96 @@ namespace OpenUtau.Core.Melody {
             try {
                 var document = XDocument.Load(file);
                 var key = document.Descendants().FirstOrDefault(element => element.Name.LocalName == "key");
-                if (key == null) {
+                if (key == null || !TryParseKey(key, out int tonic, out bool minor)) {
                     return null;
                 }
-                var fifthsElement = key.Elements().FirstOrDefault(element => element.Name.LocalName == "fifths");
-                if (fifthsElement == null || !int.TryParse(fifthsElement.Value.Trim(), out int fifths)) {
-                    return null;
-                }
-                var modeElement = key.Elements().FirstOrDefault(element => element.Name.LocalName == "mode");
-                bool minor = modeElement != null
-                    && modeElement.Value.Trim().Equals("minor", StringComparison.OrdinalIgnoreCase);
-                int index = Math.Clamp(fifths + 7, 0, 14);
-                string name = minor ? MinorByFifths[index] : MajorByFifths[index];
-                int tonic = PitchClassFromName(name);
                 return (tonic, minor);
             } catch {
                 return null;
             }
+        }
+
+        static bool TryParseKey(XElement key, out int tonic, out bool minor) {
+            tonic = 0;
+            minor = false;
+            var fifthsElement = key.Elements().FirstOrDefault(element => element.Name.LocalName == "fifths");
+            if (fifthsElement == null || !int.TryParse(fifthsElement.Value.Trim(), out int fifths)) {
+                return false;
+            }
+            var modeElement = key.Elements().FirstOrDefault(element => element.Name.LocalName == "mode");
+            minor = modeElement != null
+                && modeElement.Value.Trim().Equals("minor", StringComparison.OrdinalIgnoreCase);
+            int index = Math.Clamp(fifths + 7, 0, 14);
+            string name = minor ? MinorByFifths[index] : MajorByFifths[index];
+            tonic = PitchClassFromName(name);
+            return true;
+        }
+
+        /// <summary>
+        /// Reads all key changes in the first MusicXML part and places them on the
+        /// tick timeline using the current time signature. Returns section starts
+        /// relative to <paramref name="partOffset"/>.
+        /// </summary>
+        public static List<MelodyKeySection> ReadMusicXmlKeySections(
+                string file, int resolution, int partOffset) {
+            var result = new List<MelodyKeySection>();
+            try {
+                var document = XDocument.Load(file);
+                var part = document.Descendants().FirstOrDefault(element => element.Name.LocalName == "part");
+                if (part == null) {
+                    return result;
+                }
+                int beats = 4;
+                int beatType = 4;
+                long tick = 0;
+                var changes = new List<(long tick, int tonic, bool minor)>();
+                foreach (var measure in part.Elements().Where(element => element.Name.LocalName == "measure")) {
+                    foreach (var attributes in measure.Elements().Where(element => element.Name.LocalName == "attributes")) {
+                        var time = attributes.Elements().FirstOrDefault(element => element.Name.LocalName == "time");
+                        if (time != null) {
+                            var beatsElement = time.Elements().FirstOrDefault(element => element.Name.LocalName == "beats");
+                            var beatTypeElement = time.Elements().FirstOrDefault(element => element.Name.LocalName == "beat-type");
+                            if (beatsElement != null && beatTypeElement != null
+                                    && int.TryParse(beatsElement.Value.Trim(), out int parsedBeats)
+                                    && int.TryParse(beatTypeElement.Value.Trim(), out int parsedBeatType)
+                                    && parsedBeats > 0 && parsedBeatType > 0) {
+                                beats = parsedBeats;
+                                beatType = parsedBeatType;
+                            }
+                        }
+                        var key = attributes.Elements().FirstOrDefault(element => element.Name.LocalName == "key");
+                        if (key != null && TryParseKey(key, out int tonic, out bool minor)
+                                && (changes.Count == 0
+                                    || changes[^1].tonic != tonic
+                                    || changes[^1].minor != minor)) {
+                            changes.Add((tick, tonic, minor));
+                        }
+                    }
+                    tick += (long)Math.Round(beats * 4.0 / beatType * resolution);
+                }
+                if (changes.Count == 0) {
+                    return result;
+                }
+                if (changes[0].tick > 0) {
+                    changes.Insert(0, (0, changes[0].tonic, changes[0].minor));
+                }
+                for (int i = 0; i < changes.Count; i++) {
+                    int start = (int)Math.Max(0, changes[i].tick - partOffset);
+                    int end = i + 1 < changes.Count
+                        ? (int)Math.Max(start, changes[i + 1].tick - partOffset)
+                        : int.MaxValue;
+                    result.Add(new MelodyKeySection {
+                        StartTick = start,
+                        EndTick = end,
+                        TonicPitchClass = changes[i].tonic,
+                        Minor = changes[i].minor,
+                        Confidence = 1.0,
+                    });
+                }
+            } catch {
+                result.Clear();
+            }
+            return result;
         }
 
         static int PitchClassFromName(string name) {

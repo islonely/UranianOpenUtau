@@ -30,6 +30,7 @@ namespace OpenUtau.Core.Melody {
         public MelodyReanchorPolicy Reanchor = MelodyReanchorPolicy.PerNote;
         public int MaxLeapSteps = 0;
 
+        public bool ImportAllTracks = false;
         public bool CarryLyrics = true;
         public bool CarryVelocity = true;
         public bool CarryDuration = true;
@@ -52,6 +53,7 @@ namespace OpenUtau.Core.Melody {
                 Chromatic = Chromatic,
                 Reanchor = Reanchor,
                 MaxLeapSteps = MaxLeapSteps,
+                ImportAllTracks = ImportAllTracks,
                 CarryLyrics = CarryLyrics,
                 CarryVelocity = CarryVelocity,
                 CarryDuration = CarryDuration,

@@ -22,6 +22,7 @@ namespace OpenUtau.App.ViewModels {
         readonly List<UScale> scales = new();
         UProject? source;
         MelodyImportResult? result;
+        readonly List<MelodyImportResult> allResults = new();
         readonly MelodyImportSettings settings;
 
         [Reactive] public partial string FilePath { get; set; } = string.Empty;
@@ -31,6 +32,7 @@ namespace OpenUtau.App.ViewModels {
 
         public ObservableCollection<MelodyPartChoice> SourceParts { get; } = new();
         [Reactive] public partial int SourcePartIndex { get; set; } = -1;
+        [Reactive] public partial bool ImportAllTracks { get; set; }
 
         public ObservableCollection<string> Systems { get; } = new();
         private int systemIndex = -1;
@@ -79,6 +81,7 @@ namespace OpenUtau.App.ViewModels {
             foreach (string name in MelodyAnalyzer.PitchNames) {
                 KeyTonics.Add(name);
             }
+            ImportAllTracks = settings.ImportAllTracks;
             MappingStrategyIndex = (int)settings.MappingStrategy;
             RoleLayerIndex = (int)settings.RoleLayer;
             DirectionIndex = (int)settings.Direction;
@@ -211,16 +214,33 @@ namespace OpenUtau.App.ViewModels {
             settings.UnmatchedRole = (MelodyFallbackPolicy)UnmatchedIndex;
             settings.Chromatic = (MelodyFallbackPolicy)ChromaticIndex;
             settings.Preview = PreviewEnabled;
+            settings.ImportAllTracks = ImportAllTracks;
 
             try {
-                result = MelodyImporter.Import(source, part, FilePath, settings, system, scale, TonicIndex);
-                BuildPreview();
-                CanApply = result.Mapping.Notes.Any(note => !note.Skipped);
-                Status = CanApply
-                    ? $"Ready: {result.Mapping.Notes.Count(note => !note.Skipped)} note(s) mapped."
-                    : "No notes could be mapped with the current settings.";
+                allResults.Clear();
+                if (ImportAllTracks) {
+                    foreach (var choice in SourceParts) {
+                        allResults.Add(MelodyImporter.Import(
+                            source, choice.Part, FilePath, settings, system, scale, TonicIndex));
+                    }
+                    result = allResults.FirstOrDefault();
+                    BuildPreviewAll();
+                    int mapped = allResults.Sum(item => item.Mapping.Notes.Count(note => !note.Skipped));
+                    CanApply = mapped > 0;
+                    Status = CanApply
+                        ? $"Ready: {mapped} note(s) across {allResults.Count} track(s)."
+                        : "No notes could be mapped with the current settings.";
+                } else {
+                    result = MelodyImporter.Import(source, part, FilePath, settings, system, scale, TonicIndex);
+                    BuildPreview();
+                    CanApply = result.Mapping.Notes.Any(note => !note.Skipped);
+                    Status = CanApply
+                        ? $"Ready: {result.Mapping.Notes.Count(note => !note.Skipped)} note(s) mapped."
+                        : "No notes could be mapped with the current settings.";
+                }
             } catch (Exception e) {
                 result = null;
+                allResults.Clear();
                 PreviewText = string.Empty;
                 CanApply = false;
                 Status = e.Message;
@@ -246,18 +266,51 @@ namespace OpenUtau.App.ViewModels {
             }
             lines.Add(string.Empty);
             foreach (var note in result.Mapping.Notes.Take(300)) {
-                string sourceName = MelodyAnalyzer.PitchNames[UTuningConfig.Mod(note.Source.Midi, 12)] + (note.Source.Midi / 12 - 1);
-                string target = note.Skipped
-                    ? "skipped"
-                    : $"{note.PitchIndex} (step {note.Step}, {note.Frequency:0.00} Hz)";
-                string harmony = note.Analyzed.HasHarmony
-                    ? $"  [{note.Analyzed.RomanNumeral} {note.Analyzed.FunctionRole}]"
-                    : string.Empty;
-                string flags = note.Flags.Count > 0 ? " [" + string.Join(", ", note.Flags) + "]" : string.Empty;
-                lines.Add($"{sourceName}  {note.Analyzed.DegreeName} {note.Analyzed.DegreeRole}{harmony}  ->  {target}{flags}");
+                lines.Add(NoteLine(note));
             }
             if (result.Mapping.Notes.Count > 300) {
                 lines.Add($"… {result.Mapping.Notes.Count - 300} more note(s) not shown.");
+            }
+            PreviewText = string.Join(Environment.NewLine, lines);
+        }
+
+        string NoteLine(MappedMelodyNote note) {
+            string sourceName = MelodyAnalyzer.PitchNames[UTuningConfig.Mod(note.Source.Midi, 12)] + (note.Source.Midi / 12 - 1);
+            string target = note.Skipped
+                ? "skipped"
+                : $"{note.PitchIndex} (step {note.Step}, {note.Frequency:0.00} Hz)";
+            string harmony = note.Analyzed.HasHarmony
+                ? $"  [{note.Analyzed.RomanNumeral} {note.Analyzed.FunctionRole}]"
+                : string.Empty;
+            string flags = note.Flags.Count > 0 ? " [" + string.Join(", ", note.Flags) + "]" : string.Empty;
+            return $"{sourceName}  {note.Analyzed.DegreeName} {note.Analyzed.DegreeRole}{harmony}  ->  {target}{flags}";
+        }
+
+        void BuildPreviewAll() {
+            if (allResults.Count == 0) {
+                PreviewText = string.Empty;
+                return;
+            }
+            var lines = new List<string> {
+                $"Source: {FilePath}",
+                $"Target: {SelectedSystem?.name} · {SelectedScale?.name} · tonic {TonicLabels.ElementAtOrDefault(TonicIndex) ?? "?"}",
+                $"Importing all {allResults.Count} track(s).",
+            };
+            foreach (var item in allResults) {
+                lines.Add(string.Empty);
+                lines.Add($"Track: {item.SourcePart.name}  ({item.Analysis.AnalyzedNotes.Count} notes, skipped {item.Mapping.SkippedCount}, flagged {item.Mapping.FlaggedCount})");
+                foreach (var section in item.Analysis.KeySections) {
+                    lines.Add($"  Key: {section.Name} (confidence {section.Confidence:0.00})");
+                }
+                foreach (string warning in item.Mapping.Warnings.Concat(item.Analysis.Warnings)) {
+                    lines.Add("  Warning: " + warning);
+                }
+                foreach (var note in item.Mapping.Notes.Take(40)) {
+                    lines.Add("  " + NoteLine(note));
+                }
+                if (item.Mapping.Notes.Count > 40) {
+                    lines.Add($"  … {item.Mapping.Notes.Count - 40} more note(s)");
+                }
             }
             PreviewText = string.Join(Environment.NewLine, lines);
         }
@@ -282,28 +335,37 @@ namespace OpenUtau.App.ViewModels {
                     DocManager.Inst.ExecuteCmd(new ChangeTuningCommand(project, system, scale.id, TonicIndex));
                 }
 
-                var part = MelodyImporter.BuildPart(project, result.Mapping, settings);
-                var track = new UTrack(project) { TrackNo = project.tracks.Count };
+                var imports = ImportAllTracks && allResults.Count > 0
+                    ? allResults
+                    : new List<MelodyImportResult> { result };
                 var template = project.tracks.FirstOrDefault(candidate => candidate.Singer != null)
                     ?? project.tracks.FirstOrDefault();
-                if (template?.Singer != null) {
-                    track.Singer = template.Singer;
+                int total = 0;
+                for (int i = 0; i < imports.Count; i++) {
+                    var import = imports[i];
+                    var part = MelodyImporter.BuildPart(project, import.Mapping, settings);
+                    part.name = imports.Count == 1 ? "Melody" : $"Melody {i + 1}";
+                    var track = new UTrack(project) { TrackNo = project.tracks.Count };
+                    if (template?.Singer != null) {
+                        track.Singer = template.Singer;
+                    }
+                    if (template != null) {
+                        track.RendererSettings = template.RendererSettings.Clone();
+                    }
+                    track.TrackName = part.name;
+                    part.trackNo = track.TrackNo;
+                    part.AfterLoad(project, track);
+                    DocManager.Inst.ExecuteCmd(new AddTrackCommand(project, track));
+                    DocManager.Inst.ExecuteCmd(new AddPartCommand(project, part));
+                    total += import.Mapping.Notes.Count(note => !note.Skipped);
                 }
-                if (template != null) {
-                    track.RendererSettings = template.RendererSettings.Clone();
-                }
-                track.TrackName = "Melody";
-                part.trackNo = track.TrackNo;
-                part.AfterLoad(project, track);
-                DocManager.Inst.ExecuteCmd(new AddTrackCommand(project, track));
-                DocManager.Inst.ExecuteCmd(new AddPartCommand(project, part));
                 DocManager.Inst.EndUndoGroup();
 
                 if (settings.RememberOverrides) {
                     Preferences.Default.MelodyImport = settings.Clone();
                     Preferences.Save();
                 }
-                Status = $"Imported {result.Mapping.Notes.Count(note => !note.Skipped)} note(s).";
+                Status = $"Imported {total} note(s) across {imports.Count} track(s).";
                 return true;
             } catch (Exception e) {
                 DocManager.Inst.EndUndoGroup();
