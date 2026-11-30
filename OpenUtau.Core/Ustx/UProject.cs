@@ -170,11 +170,7 @@ namespace OpenUtau.Core.Ustx {
 
         public UNote CreateNote() {
             UNote note = UNote.Create();
-            int start = NotePresets.Default.DefaultPortamento.PortamentoStart;
-            int length = NotePresets.Default.DefaultPortamento.PortamentoLength;
-            var shape = NotePresets.Default.DefaultPitchShape;
-            note.pitch.AddPoint(new PitchPoint(start, 0, shape));
-            note.pitch.AddPoint(new PitchPoint(start + length, 0, shape));
+            note.pitch = NotePresets.CreateDefaultPitch();
             note.placedTuning = UTuningStamp.From(Tuning);
             return note;
         }

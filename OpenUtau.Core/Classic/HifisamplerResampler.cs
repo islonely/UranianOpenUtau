@@ -10,6 +10,9 @@ namespace OpenUtau.Classic {
     internal class HifisamplerResampler : IResampler {
         // Part of ResamplerItem.Hash(), so it must not change.
         public const string name = "hifisampler";
+        // Bump when the resampler's output changes without its arguments changing,
+        // so old cached audio (integer-cent pitch) is not reused.
+        internal const int HashVersion = 2;
         public string FilePath { get; private set; }
         public bool NoWrapperScript { get; private set; }
 

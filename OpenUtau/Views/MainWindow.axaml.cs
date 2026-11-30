@@ -559,6 +559,9 @@ namespace OpenUtau.App.Views {
         async void OnMenuExportUst(object sender, RoutedEventArgs e) {
             var project = DocManager.Inst.Project;
             if (await WarnToSave(project)) {
+                if (!await WarnUranianExport("UST")) {
+                    return;
+                }
                 var name = Path.GetFileNameWithoutExtension(project.FilePath);
                 var path = Path.GetDirectoryName(project.FilePath);
                 path = Path.Combine(path!, "Export", $"{name}.ust");
@@ -575,6 +578,9 @@ namespace OpenUtau.App.Views {
 
         async void OnMenuExportUstTo(object sender, RoutedEventArgs e) {
             var project = DocManager.Inst.Project;
+            if (!await WarnUranianExport("UST")) {
+                return;
+            }
             var file = await FilePicker.SaveFileAboutProject(
                 this, "menu.file.exportustto", FilePicker.UST);
             if (!string.IsNullOrEmpty(file)) {
@@ -591,21 +597,27 @@ namespace OpenUtau.App.Views {
 
         async void OnMenuExportMidi(object sender, RoutedEventArgs e) {
             var project = DocManager.Inst.Project;
-            if (project.UsesUranianGrid) {
-                var result = await MessageBox.Show(
-                    this,
-                    "MIDI export writes nearest 12-EDO note numbers; exact Uranian pitches are not preserved. Save the project as .ustx to keep the exact tuning.",
-                    "MIDI export",
-                    MessageBox.MessageBoxButtons.OkCancel);
-                if (result != MessageBox.MessageBoxResult.Ok) {
-                    return;
-                }
+            if (!await WarnUranianExport("MIDI")) {
+                return;
             }
             var file = await FilePicker.SaveFileAboutProject(
                 this, "menu.file.exportmidi", FilePicker.MIDI);
             if (!string.IsNullOrEmpty(file)) {
                 MidiWriter.Save(file, project);
             }
+        }
+
+        async Task<bool> WarnUranianExport(string format) {
+            var project = DocManager.Inst.Project;
+            if (!project.UsesUranianGrid) {
+                return true;
+            }
+            var result = await MessageBox.Show(
+                this,
+                string.Format(ThemeManager.GetString("dialogs.export.microtonal"), format),
+                string.Format(ThemeManager.GetString("dialogs.export.microtonal.caption"), format),
+                MessageBox.MessageBoxButtons.OkCancel);
+            return result == MessageBox.MessageBoxResult.Ok;
         }
 
         private async Task<bool> WarnToSave(UProject project) {

@@ -47,8 +47,17 @@ namespace OpenUtau.App.ViewModels {
         [Reactive] public partial double EditColorSeed { get; set; } = 0.37;
 
         [Reactive] public partial string EditScaleName { get; set; } = string.Empty;
-        [Reactive] public partial string EditScalePattern { get; set; } = string.Empty;
+        private string editScalePattern = string.Empty;
+        public string EditScalePattern {
+            get => editScalePattern;
+            set {
+                this.RaiseAndSetIfChanged(ref editScalePattern, value);
+                UpdateScalePreview();
+            }
+        }
+        [Reactive] public partial string EditScalePatternInfo { get; set; } = string.Empty;
         [Reactive] public partial int EditScaleTonic { get; set; }
+        public ObservableCollection<ScaleDegreeChip> EditScaleDegrees { get; } = new();
         [Reactive] public partial string Error { get; set; } = string.Empty;
         [Reactive] public partial string ScaleError { get; set; } = string.Empty;
 
@@ -57,12 +66,31 @@ namespace OpenUtau.App.ViewModels {
         public bool CanDeleteSystem => SelectedSystem != null && !SelectedSystem.builtin;
         public bool CanDeleteScale => SelectedScale != null;
         public bool CanResetSystem => SelectedSystem != null && SelectedSystem.builtin;
+        public bool CanSetDefaultScale => SelectedSystem != null && SelectedScale != null;
+        public bool IsSelectedScaleDefault =>
+            SelectedSystem?.defaultScaleId != null && SelectedSystem.defaultScaleId == SelectedScale?.id;
 
         public TuningManagerViewModel() : this(UTuningLibraryManager.Inst) { }
 
         public TuningManagerViewModel(UTuningLibraryManager manager) {
             this.manager = manager;
             RefreshSystems(manager.DefaultSystem().id);
+        }
+
+        public void UpdateScalePreview() {
+            EditScaleDegrees.Clear();
+            if (SelectedSystem == null) {
+                EditScalePatternInfo = string.Empty;
+                return;
+            }
+            int divisions = SelectedSystem.config.divisions;
+            var result = UScale.ParseIntervalPattern(EditScalePattern, divisions);
+            foreach (int degree in result.Degrees) {
+                EditScaleDegrees.Add(new ScaleDegreeChip(degree.ToString(), degree == 0));
+            }
+            EditScalePatternInfo = result.IsValid
+                ? $"{result.Degrees.Length} degrees · intervals total {result.Total}/{divisions}"
+                : string.Join(" ", result.Issues);
         }
 
         public void RefreshSystems(string? selectId = null) {
@@ -117,15 +145,31 @@ namespace OpenUtau.App.ViewModels {
                 EditScaleName = string.Empty;
                 EditScalePattern = string.Empty;
                 EditScaleTonic = 0;
+                EditScaleDegrees.Clear();
+                EditScalePatternInfo = string.Empty;
                 ScaleError = string.Empty;
+                this.RaisePropertyChanged(nameof(CanSetDefaultScale));
+                this.RaisePropertyChanged(nameof(IsSelectedScaleDefault));
                 return;
             }
             EditScaleName = scale.name;
             EditScalePattern = scale.IntervalPattern();
             EditScaleTonic = scale.defaultTonic;
+            UpdateScalePreview();
             ScaleError = string.Empty;
             this.RaisePropertyChanged(nameof(IsScaleEditable));
             this.RaisePropertyChanged(nameof(CanDeleteScale));
+            this.RaisePropertyChanged(nameof(CanSetDefaultScale));
+            this.RaisePropertyChanged(nameof(IsSelectedScaleDefault));
+        }
+
+        public void SetDefaultScale() {
+            if (SelectedSystem == null || SelectedScale == null) {
+                return;
+            }
+            manager.SetDefaultScale(SelectedSystem.id, SelectedScale.id);
+            this.RaisePropertyChanged(nameof(IsSelectedScaleDefault));
+            Error = $"“{SelectedScale.name}” is now the default scale for {SelectedSystem.name}.";
         }
 
         public void NewSystem() {
@@ -310,6 +354,24 @@ namespace OpenUtau.App.ViewModels {
             RefreshScales();
         }
 
+        public void DuplicateScale() {
+            if (SelectedSystem == null || SelectedScale == null) {
+                return;
+            }
+            var copy = SelectedScale.Clone();
+            copy.id = $"user-scale-{Guid.NewGuid():N}";
+            copy.name = SelectedScale.name + " copy";
+            copy.builtin = false;
+            try {
+                var added = manager.AddScale(SelectedSystem.id, copy);
+                RefreshScales();
+                SelectedScale = Scales.FirstOrDefault(scale => scale.id == added.id);
+                ScaleError = string.Empty;
+            } catch (Exception e) {
+                ScaleError = e.Message;
+            }
+        }
+
         UTuningConfig? BuildConfigFromEdits(int divisions) {
             if (divisions < UTuningConfig.MinDivisions || divisions > UTuningConfig.MaxDivisions) {
                 Error = $"Divisions must be between {UTuningConfig.MinDivisions} and {UTuningConfig.MaxDivisions}.";
@@ -346,6 +408,16 @@ namespace OpenUtau.App.ViewModels {
             }
             Error = string.Empty;
             return config;
+        }
+    }
+
+    public sealed class ScaleDegreeChip {
+        public string Label { get; }
+        public bool IsTonic { get; }
+
+        public ScaleDegreeChip(string label, bool isTonic) {
+            Label = label;
+            IsTonic = isTonic;
         }
     }
 }

@@ -265,12 +265,7 @@ namespace OpenUtau.Core {
         public ResetPitchPointsCommand(UVoicePart part, UNote note) : base(part) {
             Note = note;
             oldPitch = note.pitch;
-            newPitch = new UPitch();
-            int start = NotePresets.Default.DefaultPortamento.PortamentoStart;
-            int length = NotePresets.Default.DefaultPortamento.PortamentoLength;
-            var shape = NotePresets.Default.DefaultPitchShape;
-            newPitch.AddPoint(new PitchPoint(start, 0, shape));
-            newPitch.AddPoint(new PitchPoint(start + length, 0, shape));
+            newPitch = NotePresets.CreateDefaultPitch();
         }
         public override string ToString() => "Reset pitch points";
         public override void Execute() => Note.pitch = newPitch;

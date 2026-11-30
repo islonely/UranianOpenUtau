@@ -74,6 +74,9 @@ namespace OpenUtau.Core.Tuning {
                 scale.builtin = false;
                 scale.divisions = copy.config.divisions;
             }
+            if (copy.defaultScaleId != null && copy.FindScale(copy.defaultScaleId) == null) {
+                copy.defaultScaleId = null;
+            }
             EnsureUniqueId(copy.id);
             var issues = copy.Validate();
             if (issues.Count > 0) {
@@ -93,6 +96,9 @@ namespace OpenUtau.Core.Tuning {
             copy.updatedAt = NowIso();
             foreach (var scale in copy.scales) {
                 scale.divisions = copy.config.divisions;
+            }
+            if (copy.defaultScaleId != null && copy.FindScale(copy.defaultScaleId) == null) {
+                copy.defaultScaleId = null;
             }
             var issues = copy.Validate();
             if (issues.Count > 0) {
@@ -164,12 +170,33 @@ namespace OpenUtau.Core.Tuning {
             }
             bool removed = system.scales.Remove(scale);
             if (removed) {
+                if (system.defaultScaleId == scaleId) {
+                    system.defaultScaleId = null;
+                }
                 system.updatedAt = NowIso();
                 if (system.builtin) {
                     system.overridden = true;
                 }
             }
             return removed;
+        }
+
+        /// <summary>
+        /// Mark a scale as the default for its tuning system. A freshly
+        /// created/applied project uses this scale when none is chosen.
+        /// </summary>
+        public UTuningSystem SetDefaultScale(string systemId, string? scaleId) {
+            var system = Find(systemId)
+                ?? throw new ArgumentException($"Unknown tuning system: {systemId}");
+            if (scaleId != null && system.FindScale(scaleId) == null) {
+                throw new ArgumentException($"Unknown scale: {scaleId}");
+            }
+            system.defaultScaleId = scaleId;
+            system.updatedAt = NowIso();
+            if (system.builtin) {
+                system.overridden = true;
+            }
+            return system;
         }
 
         /// <summary>Restore a built-in system to its code-defined defaults.</summary>

@@ -182,5 +182,38 @@ namespace OpenUtau.Core.Ustx {
                 Preferences.Default.PlayForeignNotes = original;
             }
         }
+
+        [Fact]
+        public void CreateNoteIsFlatByDefault() {
+            bool original = Preferences.Default.FlatPitchByDefault;
+            try {
+                Preferences.Default.FlatPitchByDefault = true;
+                var project = new UProject { tuningSnapshot = UTuningConfig.CreateSeventeenEdt() };
+                var note = project.CreateNote(69, 0, 480);
+
+                Assert.False(note.pitch.snapFirst);
+                Assert.Equal(2, note.pitch.data.Count);
+                Assert.All(note.pitch.data, point => Assert.Equal(0, point.Y));
+                Assert.Equal(project.Tuning.SemitoneForStep(note.GetStep(project.Tuning)),
+                    note.AdjustedTone, 5);
+            } finally {
+                Preferences.Default.FlatPitchByDefault = original;
+            }
+        }
+
+        [Fact]
+        public void CreateNoteUsesPortamentoWhenFlatDisabled() {
+            bool original = Preferences.Default.FlatPitchByDefault;
+            try {
+                Preferences.Default.FlatPitchByDefault = false;
+                var project = new UProject { tuningSnapshot = UTuningConfig.CreateSeventeenEdt() };
+                var note = project.CreateNote(69, 0, 480);
+
+                Assert.Equal(2, note.pitch.data.Count);
+                Assert.All(note.pitch.data, point => Assert.Equal(0, point.Y));
+            } finally {
+                Preferences.Default.FlatPitchByDefault = original;
+            }
+        }
     }
 }

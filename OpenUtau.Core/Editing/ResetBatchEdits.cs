@@ -96,6 +96,18 @@ namespace OpenUtau.Core.Editing {
             foreach (var note in notes) {
                 docManager.ExecuteCmd(new ResetPitchPointsCommand(part, note));
             }
+            // Pitch bends also live in the PITD curve (for example after loading a
+            // rendered/model pitch). Flatten that range too, otherwise resetting the
+            // note pitch appears to do nothing because PITD keeps overriding it.
+            if (notes.Count > 0) {
+                var pitd = part.curves.FirstOrDefault(c => c.abbr == Format.Ustx.PITD);
+                if (pitd != null && !pitd.IsEmpty) {
+                    int start = notes.Min(note => note.position);
+                    int end = notes.Max(note => note.End);
+                    docManager.ExecuteCmd(new PasteCurveCommand(project, part, Format.Ustx.PITD,
+                        start, 0, end, 0));
+                }
+            }
             docManager.EndUndoGroup();
         }
     }

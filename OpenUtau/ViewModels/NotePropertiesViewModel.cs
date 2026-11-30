@@ -21,6 +21,10 @@ namespace OpenUtau.App.ViewModels {
         public string Title { get => ThemeManager.GetString("noteproperty") + " (" + selectedNotes.Count + " notes)"; }
         [Reactive] public partial string Lyric { get; set; } = string.Empty;
         [Reactive] public partial string Tone { get; set; } = string.Empty;
+        [Reactive] public partial string PitchIdentity { get; set; } = string.Empty;
+        [Reactive] public partial string PitchFrequency { get; set; } = string.Empty;
+        [Reactive] public partial string PitchMidi { get; set; } = string.Empty;
+        [Reactive] public partial bool HasPitchReadout { get; set; }
         [Reactive] public partial int Tuning { get; set; }
         [Reactive] public partial FontWeight TuningFontWeight { get; set; } = FontWeight.Normal;
         [Reactive] public partial float PortamentoLength { get; set; }
@@ -175,6 +179,7 @@ namespace OpenUtau.App.ViewModels {
 
                 Lyric = note.lyric;
                 Tone = FormatPitch(note);
+                UpdatePitchReadout(note);
                 Tuning = note.tuning;
                 SetTuningFontWeight();
                 if (note.pitch.data.Count >= 2) {
@@ -197,6 +202,7 @@ namespace OpenUtau.App.ViewModels {
                 IsNoteSelected = false;
                 Lyric = string.Empty;
                 Tone = string.Empty;
+                UpdatePitchReadout(null);
                 Tuning = 0;
                 PhonemizerOverride = "";
                 SetTuningFontWeight();
@@ -357,6 +363,7 @@ namespace OpenUtau.App.ViewModels {
             if (cmd is SetActiveScaleCommand || cmd is ChangeTuningCommand) {
                 if (note != null) {
                     Tone = FormatPitch(note);
+                    UpdatePitchReadout(note);
                     this.RaisePropertyChanged(nameof(Tone));
                 }
                 return;
@@ -369,10 +376,12 @@ namespace OpenUtau.App.ViewModels {
                     this.RaisePropertyChanged(nameof(Lyric));
                 } else if (cmd is MoveNoteCommand) {
                     Tone = FormatPitch(note);
+                    UpdatePitchReadout(note);
                     this.RaisePropertyChanged(nameof(Tone));
                 } else if (cmd is ChangeNoteTuningCommand) {
                     Tuning = note.tuning;
                     SetTuningFontWeight();
+                    UpdatePitchReadout(note);
                     this.RaisePropertyChanged(nameof(Tuning));
                     this.RaisePropertyChanged(nameof(TuningFontWeight));
                 } else if (cmd is VibratoCommand) {
@@ -450,6 +459,33 @@ namespace OpenUtau.App.ViewModels {
             var (period, pitchIndex) = tuning.SplitStep(note.GetStep(tuning));
             int degree = UTuningConfig.Mod(pitchIndex - project.EffectiveTonicPitchIndex, tuning.divisions) + 1;
             return $"{tuning.LabelForPitchIndex(pitchIndex)} {degree} R{period}";
+        }
+
+        private void UpdatePitchReadout(UNote? note) {
+            if (note == null) {
+                HasPitchReadout = false;
+                PitchIdentity = string.Empty;
+                PitchFrequency = string.Empty;
+                PitchMidi = string.Empty;
+                return;
+            }
+            var project = DocManager.Inst.Project;
+            var tuning = project.Tuning;
+            int step = note.GetStep(tuning);
+            double semitone = note.AdjustedTone;
+            double frequency = MusicMath.ToneToFreq(semitone);
+            double nearest = Math.Round(semitone, MidpointRounding.AwayFromZero);
+            double detune = (semitone - nearest) * 100.0;
+            var (period, pitchIndex) = tuning.SplitStep(step);
+            if (project.UsesUranianGrid) {
+                int degree = UTuningConfig.Mod(pitchIndex - project.EffectiveTonicPitchIndex, tuning.divisions) + 1;
+                PitchIdentity = $"{tuning.LabelForPitchIndex(pitchIndex)} {degree} · R{period} · step {step}";
+            } else {
+                PitchIdentity = $"{MusicMath.GetToneName(note.tone)} · step {step}";
+            }
+            PitchFrequency = $"{frequency:0.00} Hz";
+            PitchMidi = $"MIDI {semitone:0.000} · nearest {nearest:0} · {detune:+0.0;-0.0;0.0} ¢";
+            HasPitchReadout = true;
         }
 
         private bool TryParseUranianPitch(string text, UNote note, out int pitchIndex, out int period) {
@@ -579,7 +615,8 @@ namespace OpenUtau.App.ViewModels {
                     PortamentoLength = ParseValue(obj, tag, 2, 320, NotePresets.Default.DefaultPortamento.PortamentoLength);
                     foreach (var note in selectedNotes) {
                         if (note.pitch.data.Count < 2) {
-                            continue;
+                            DocManager.Inst.ExecuteCmd(new SetPitchPointsCommand(Part, note,
+                                CreatePitchFromPreset(NotePresets.Default.DefaultPortamento)));
                         }
                         var firstPoint = note.pitch.data.First();
                         var oldPortamentoLength = note.pitch.data.Last().X - firstPoint.X;
@@ -602,6 +639,10 @@ namespace OpenUtau.App.ViewModels {
                     var deltaX = PortamentoStart - oldPortamentoStart;
                     if (deltaX != 0) {
                         foreach (var note in selectedNotes) {
+                            if (note.pitch.data.Count < 2) {
+                                DocManager.Inst.ExecuteCmd(new SetPitchPointsCommand(Part, note,
+                                    CreatePitchFromPreset(NotePresets.Default.DefaultPortamento)));
+                            }
                             foreach (var pitchPoint in note.pitch.data) {
                                 DocManager.Inst.ExecuteCmd(new MovePitchPointCommand(Part, pitchPoint, deltaX, 0));
                             }

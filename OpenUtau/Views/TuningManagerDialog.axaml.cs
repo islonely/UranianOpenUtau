@@ -20,8 +20,10 @@ namespace OpenUtau.App.Views {
         void OnRetuneForeignNotes(object sender, RoutedEventArgs e) => ViewModel.RetuneForeignNotes();
         void OnAdoptForeignNotes(object sender, RoutedEventArgs e) => ViewModel.AdoptForeignNotes();
         void OnNewScale(object sender, RoutedEventArgs e) => ViewModel.NewScale();
+        void OnDuplicateScale(object sender, RoutedEventArgs e) => ViewModel.DuplicateScale();
         void OnSaveScale(object sender, RoutedEventArgs e) => ViewModel.SaveScale();
         void OnDeleteScale(object sender, RoutedEventArgs e) => ViewModel.DeleteScale();
+        void OnSetDefaultScale(object sender, RoutedEventArgs e) => ViewModel.SetDefaultScale();
         void OnClose(object sender, RoutedEventArgs e) => Close();
     }
 }

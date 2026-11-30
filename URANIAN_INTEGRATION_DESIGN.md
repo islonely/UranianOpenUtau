@@ -12,8 +12,8 @@
 > fractional semitone value; the integer MIDI note is only a nearest-sample
 > selector. §2 makes this explicit with the 228 Hz example. This revision also
 > incorporates the owner's decisions: true Uranian piano roll, 17-EDT default,
-> saved tuning/scale systems, 12-EDO major/minor built-ins, all singers, and the
-> Lab deferred.
+> saved tuning/scale systems, 12-EDO major/minor built-ins, all singers, and a
+> role-based, function-preserving Melody Transfer Lab (§12).
 
 ---
 
@@ -36,7 +36,9 @@ The integration should therefore:
 4. Make **17-EDT the default** tuning for new projects.
 5. Include **12-EDO as a built-in tuning system with major and minor scales**.
 6. Support **all OpenUtau singer types**.
-7. **Defer the Melody Transfer Lab**.
+7. Add a **role-based Melody Transfer Lab** that imports MIDI/MusicXML and
+   realizes the melody in the target 17-EDT scale by function, not absolute
+   pitch (§12). Every mapping policy is a setting with a sensible default.
 
 The single most important clarification is in §2: the app must never round a
 note's sounding pitch to a 12-EDO semitone. OpenUtau's existing render pipeline
@@ -146,7 +148,7 @@ These decisions are now treated as requirements:
 | Foreign notes are preserved and flagged | A note keeps the tuning identity and the tuning system it was placed in; if the project tuning changes, it is greyed, hazard-marked, and warned about |
 | Foreign notes are muted by default | A foreign note does not sound until resolved; a preference can force foreign notes to play at the current tuning's interpretation |
 | External resampler precision is accepted | Third-party UTAU plugins remain at integer-cent resolution; internal renderers can be made exact |
-| Melody Transfer Lab deferred | Not in the first-release scope; architecture leaves room for it later |
+| Melody Transfer Lab is role-based and function-preserving | Import analyzes 12-EDO roles; source roles map to target scale roles; direction/register only disambiguate; every policy is a setting with a default |
 
 ---
 
@@ -1040,6 +1042,11 @@ Keep lyric, vibrato, portamento, and expression controls.
 - Play foreign notes (off by default; when on, in-range foreign notes sound at
   the current tuning's interpretation while remaining grey/hazard-marked).
 - Audition exactness (always on).
+- Melody import (role-based), see §12.7: auto melody track, MusicXML key or
+  auto-detect, degree-first role mapping, nearest direction, register
+  nearest-to-source, nearest+flag fallback for unmatched/chromatic notes,
+  preview on. Every mapping policy is changeable here and in the import
+  dialog, and the import runs with these defaults without prompting.
 
 ---
 
@@ -1128,9 +1135,10 @@ change never rewrites it.
   A later option can write pitch-bend events per note/channel to preserve
   microtones, or a sidecar JSON. This is a format limitation, not the app's
   playback path.
-- **Import into a Uranian project:** map each MIDI note to the nearest tuning
-  step; store the identity. This is a chromatic nearest mapping, not the Lab's
-  structural mapping.
+- **Import into a Uranian project:** the basic import maps each MIDI note to
+  the nearest tuning step and stores the identity (chromatic-nearest). The
+  **Melody Transfer Lab** (§12) is the structural, function-preserving import
+  and is preferred when the goal is a musical realization in the target scale.
 - **UST/VSQX/MusicXML export:** same nearest-semitone warning.
 - **Round-trip fidelity** is guaranteed by `.ustx` and the tuning library, not
   by MIDI.
@@ -1139,17 +1147,231 @@ change never rewrites it.
 
 ---
 
-## 12. Melody Transfer Lab
+## 12. Melody Transfer Lab (role-based import)
 
-Deferred by owner decision. The architecture leaves room:
+**Owner decision:** import is **function-preserving**, not pitch-preserving.
+The imported melody is realized in the target 17-EDT scale by matching the role
+each source note plays, not by chasing its original 12-EDO frequency. Exact
+pitch, tuning identity, and provenance remain the note model's canonical
+values; the Lab only chooses *which* tuning step each source note becomes.
 
-- A separate resizable window.
-- Immutable source MIDI using OpenUtau's DryWetMidi.
-- Abstract analysis and role mapping.
-- Target playback using the same exact continuous pitch path.
-- Candidates and explicit transfer.
+This is the previously deferred Lab, now specified. The first release covers a
+monophonic melody; polyphony and full chord/voice-leading work are phased.
 
-It is not part of the first-release plan.
+### 12.1 Scope and objective
+
+- Input: MIDI or MusicXML.
+- Analyze a source melody in 12-EDO: key/tonic, per-note scale degree, chromatic
+  alterations, and (optionally) chord/functional roles.
+- Target: a chosen tuning system (default 17-EDT), scale, and tonic.
+- Output: normal OpenUtau notes on the target's tuning rows, with preserved
+  rhythm, lyric/velocity/duration where available, `placedTuning`, and the
+  exact continuous pitch. One undoable apply.
+- Non-goals for the first release: absolute-pitch preservation, automatic
+  polyphonic voice separation, and changing the source file.
+
+### 12.2 Two role layers
+
+Keep these separate; conflating them is the main source of ambiguity.
+
+1. **Degree role** (per note): the scale degree/pitch class relative to the
+   local key, e.g. `1`/tonic, `2`/supertonic, `5`/dominant, with chromatic
+   alterations. This is well-defined for a single note and is the MVP layer.
+2. **Function role** (per chord/segment): harmonic function such as tonic,
+   subdominant, dominant, predominant, derived from chord/roman-numeral
+   analysis. A note inherits the function of its segment. This is phase B.
+
+Role ids are canonical and stable (`tonic`, `supertonic`, `mediant`,
+`subdominant`, `dominant`, `submediant`, `leadingtone`, `chromatic-*`,
+`custom-*`), with editable display labels. The UI may show familiar names
+(T/S/D, roman numerals) while the stored identity stays stable.
+
+### 12.3 Source analysis
+
+- Parse to immutable source notes (onset, duration, pitch, velocity, track).
+- Melody track: auto-select (highest average pitch) with a manual override;
+  ignore percussion. A single melodic line is expected in the first release.
+- Key/tonic: prefer a MusicXML key signature; otherwise detect per section
+  (windowed key-finding or chord-based) with confidence and manual overrides.
+  Sections follow key changes and phrase boundaries.
+- Degree assignment: map each pitch class to a degree in the local key and
+  record chromatic alterations (raised/lowered degree, borrowed note).
+- Optional function analysis (phase B): segment by onset windows, detect chords,
+  roman numerals, cadences, and T/S/D; assign functions to segments and let
+  notes inherit them.
+- Confidence is recorded per key section, degree, and function. Nothing is
+  blocked on it; low-confidence items are flagged for review.
+
+### 12.4 Roles on scales
+
+Extend `UScale` with optional role metadata (persisted with the scale):
+
+```csharp
+public sealed class UScaleRole {
+    public int degree;      // relative to the scale tonic, same as UScale.degrees
+    public string role;     // canonical role id
+    public string? label;   // display override
+    public int? weight;     // ranking weight; null = default
+}
+// UScale gains: public List<UScaleRole>? roles;
+```
+
+- Built-in 12-EDO Major/Natural Minor ship degree roles (and optional function
+  roles). The 17-EDT built-ins ship roles for Uranian Diatonic/Pentatonic/Open
+  Triad where they have a conventional function.
+- **Any scale can be edited** to add/change roles in the Scale manager (role
+  dropdown on each degree chip), including the user's 10-degree “Math” scale.
+  Roles are metadata only; the tuning math is unchanged.
+- A role may map to 0..n target degrees. Missing roles are explicit: the
+  importer has a fallback rather than silently inventing one.
+- A **source→target role map** is derived by matching role ids; users can
+  override it per tuning system (for example map source `dominant` to Math's
+  degree 8). This map is a mapping preset, not a change to the scale.
+
+### 12.5 Function-preserving mapping
+
+For each source note, with its source role/degree and the target scale + tonic:
+
+1. **Anchor** the source tonic to a target step (default: the target scale's
+   default tonic; configurable).
+2. **Candidates:** collect target degrees whose role/degree matches the source
+   role (role map first, then degree-number match, then the configured
+   fallback). Each candidate expands to steps in adjacent periods.
+3. **Rank:**
+   - primary: role/degree match;
+   - secondary (default): absolute closeness to the source frequency
+     (`nearest-to-source` register policy), which prevents drift;
+   - tertiary: melodic direction relative to the previous target note
+     (`follow contour`/`prefer up`/`prefer down`), used only to break ties;
+   - constraints: maximum leap, register change allowed, no duplicate onset.
+4. **Direction is a tie-breaker, not the rule.** “Up or down from the previous
+   note” alone accumulates error and walks out of the intended role. The
+   default is nearest-to-source with a direction tie-break; the strategy is a
+   setting.
+5. **Unmatched roles / chromatics:** use the configured fallback (nearest
+   degree, chromatic neighbour, keep source frequency, skip with a report, or
+   flag). Default: nearest degree + visible flag; never silently drop.
+6. **Emit** notes with target `(period,pitchIndex)`, `placedTuning`, preserved
+   positions/durations/lyrics (policy-driven), and exact `AdjustedTone`.
+7. **Preview** every note with source vs target, role, chosen candidate, and
+   confidence; allow per-note overrides and a re-run without re-importing.
+8. **Apply** as one undo group. Re-running replaces only the notes created by
+   the Lab (tagged in memory), so it does not disturb unrelated notes.
+
+### 12.6 Register, period and drift
+
+A 12-EDO octave (2:1) is not a 17-EDT period (3:1, about 19 semitones), so
+register must be a policy, not an assumption:
+
+- `RegisterPolicy`:
+  - `nearest-to-source` (**default**): role picks the degree; the period is the
+    one nearest the source frequency. Stable registers, function preserved.
+  - `period-to-period`: map source octaves to target periods (pure function,
+    but registers drift).
+  - `clamped`: keep the source octave and clamp to the target range; flag notes
+    that do not fit.
+- `MaxLeapSteps` / `MaxLeapSemitones`: optional guard against wild jumps.
+- `Reanchor`: per note (default), per phrase, or never; with
+  `nearest-to-source` the default is effectively anchored.
+- Out-of-range or impossible results are flagged, never clamped silently.
+
+### 12.7 Settings, defaults and the “no prompt” rule
+
+Every policy is a persisted setting with a sensible default, so the import can
+run end-to-end without asking the user anything. The same controls are exposed
+in Preferences and in the import dialog's advanced section, and a settings link
+is shown even when the import did not prompt.
+
+**Preferences → Melody import** (defaults in parentheses):
+
+| Setting | Values | Default |
+|---|---|---|
+| Melody track | auto / ask / specific | auto (highest mean pitch) |
+| Key/tonic | MusicXML / auto-detect / fixed | MusicXML if present, else auto |
+| Role layer | degree only / degree + function | degree only |
+| Mapping strategy | role-first / degree-first / hybrid | role-first with degree fallback |
+| Direction | nearest / prefer up / prefer down / follow contour / off | nearest |
+| Register policy | nearest-to-source / period-to-period / clamped | nearest-to-source |
+| Unmatched role | nearest / chromatic / keep frequency / skip / flag | nearest + flag |
+| Chromatic notes | nearest degree / altered degree / skip / flag | nearest degree |
+| Re-anchor | per note / phrase / never | per note |
+| Max leap | steps or semitones, off | off |
+| Carry lyrics/velocity/duration | on/off | on |
+| Preview before apply | on/off | on |
+| Low-confidence threshold | % | 60 |
+| Remember per-import overrides | on/off | on |
+
+- Defaults are documented and discoverable; no hidden magic.
+- Per-import overrides are remembered optionally but never rewrite global
+  preferences silently.
+- Low-confidence notes are flagged; apply is allowed unless the user chooses to
+  block on confidence.
+- The target tuning/scale/tonic defaults to the project's current tuning (or
+  the new-project default, 17-EDT), and is always visible and changeable.
+
+### 12.8 UI/workflow
+
+- Entry point: File → Import → **Melody (role-based)** and/or a resizable
+  **Melody Transfer** window (the original Lab).
+- Steps: file + melody track → analysis summary (key sections, degrees, roles,
+  confidence) → target (tuning/scale/tonic) → mapping preview (candidates,
+  direction, register, warnings) → apply.
+- The settings gear opens the same options as Preferences; the flow never
+  blocks on a decision it has a default for.
+- Side-by-side audition of the source and target; per-note override and re-run.
+- One undo group; the source file is never modified.
+
+### 12.9 Persistence
+
+- Role metadata persists on `UScale` in the tuning library and project
+  snapshots, so reopened projects keep their role assignments.
+- Mapping presets (source role → target degree candidates + settings) are
+  optional named entries stored with the tuning library; built-in defaults are
+  derived from role ids.
+- Imported notes are ordinary notes; no Lab-only data is required in `.ustx`
+  beyond `placedTuning`. In-memory analysis and any re-run tags are session
+  state; an optional sidecar analysis JSON may be added later.
+- `.ustx` remains the authoritative round-trip; MIDI/MusicXML remain lossy
+  interchange, with the existing warnings.
+
+### 12.10 Edge cases
+
+Pickup/grace notes, ties, overlapping notes, polyphony (melody-only or a chosen
+lane, with a warning), drums/percussion (ignored), tempo/meter changes, key
+changes/modulations (per-section tonics), borrowed/chromatic notes, notes
+outside the target range, and duplicate onsets. The rule is: **preview and
+flag, never silently drop or quantize**.
+
+### 12.11 Phasing
+
+- **Phase A (MVP):** MIDI/MusicXML import, key/tonic + degrees, role metadata
+  on scales, degree→degree mapping with direction tie-break and
+  nearest-to-source register, preview/apply, all settings with defaults.
+- **Phase B:** chord/roman-numeral/function analysis (T/S/D), modulation-aware
+  per-section tonic mapping, editable mapping presets.
+- **Phase C:** polyphony/voice-leading, contour constraints, sidecar analysis,
+  richer candidate ranking.
+
+### 12.12 Tests
+
+- Golden MIDI/MusicXML fixtures: major/minor, chromatics, modulations, octave
+  leaps, pickup/grace notes, monophonic and polyphonic.
+- Key detection and override; role-assignment round-trip in the library and
+  project snapshots.
+- Mapping: function preserved, no unintended role changes, no long-melody
+  drift, register policy, max-leap guard, direction tie-break.
+- Unmatched roles/chromatics fallback; no note dropped; flags surfaced.
+- Undo/redo and re-run without disturbing unrelated notes.
+- UI: preview, settings defaults, apply, per-note override.
+
+### 12.13 Open questions (with defaults)
+
+- Exact role vocabulary for non-diatonic scales → custom `custom-*` ids plus
+  labels; no blocking.
+- Function roles before Phase B → degree roles are used; the scale editor can
+  already store function roles for later.
+- Whether missing roles should be an error → no; default nearest + flag.
+- Register policy → nearest-to-source by default.
 
 ---
 
@@ -1355,7 +1577,8 @@ Resolved by the owner and now in the design:
 - Scales are owned by exactly one tuning system.
 - Third-party resampler integer-cent precision is accepted; internal renderers
   can be exact.
-- Melody Transfer Lab is deferred.
+- Melody Transfer Lab is specified in §12 as role-based, function-preserving
+  import (MIDI/MusicXML → target tuning), with every policy a setting.
 
 Still open, with sensible defaults that do not block implementation:
 
@@ -1396,7 +1619,7 @@ Still open, with sensible defaults that do not block implementation:
 | Undo/redo, copy/paste | §8.5, §10.4 |
 | Lyrics, phonemizers, expressions, vibrato, pitch curves | §4.1 |
 | Not a full DAW | Scope: reuse OpenUtau; no new DAW features |
-| Melody Transfer Lab deferred | §12 |
+| Melody Transfer Lab (role-based, function-preserving) | §12 |
 | Cross-platform | Existing Avalonia stack; no platform-specific pitch code |
 | Editor usable without a singer | `SineRenderer` fallback |
 
@@ -1527,6 +1750,36 @@ plugins) or replace those plugins with an internal renderer/resampler.
 - **tone**: derived nearest-MIDI integer for sample/model selection only.
 - **pitch axis**: the UI mapping between rows, steps, and fractional semitones.
 
+### F. Engine verification matrix
+
+How each renderer consumes the Uranian pitch, and how it is verified. The
+sounding pitch is always the continuous `RenderPhrase.pitches`; only sample or
+model selection uses the nearest integer `tone`.
+
+| Engine / path | Pitch input | Precision | Verification |
+|---|---|---|---|
+| SineRenderer | continuous `phrase.pitches` | exact float | `SineFallbackTest`; no singer needed |
+| Classic + Worldline (built-in) | `ResamplerItem.exactPitches` (float cents relative to the sample) | exact float | float pitch path; gated `RealSingerPitchSmokeTest` |
+| Classic + Hifisampler (built-in) | same float `exactPitches` path | exact float | `HifiNotePitch` exact test; gated `RealSingerPitchSmokeTest` |
+| Classic + external UTAU plugin | nearest sample `tone` + integer cents | ±0.5 cent (plugin protocol) | not exact by design; documented limitation |
+| Worldline-R renderer | continuous f0 from `phrase.pitches` | exact float | phrase-level exact pitch; model measurement needs a venue |
+| DiffSinger | `note_seq` (nearest names) + continuous `f0_seq` | input exact; model-dependent output | gated `DiffSingerPitchSmokeTest`: model tracks a note 47.5¢ from either semitone within 0.3 semitone |
+| Enunu | continuous f0 | model-dependent | needs an Enunu server and voicebank |
+| Vogen | continuous f0 | model-dependent | needs a Vogen model |
+| Voicevox | continuous f0 | model-dependent | needs a Voicevox engine |
+
+Run the live measurements against local voicebanks:
+
+```
+OPENUTAU_TEST_CLASSIC_SINGER="C:\path\to\Voicebank"   dotnet run --project OpenUtau.Test
+OPENUTAU_TEST_SINGERS="C:\path\to\Singers"            dotnet run --project OpenUtau.Test
+```
+
+The Classic test loads the real voicebank, builds a 17-EDT note at A4 = 440 Hz,
+and asserts the phrase reaches the renderer at exactly 6900 cents. The
+DiffSinger test runs the real pitch predictor on a note 47.5 cents from either
+12-EDO semitone and asserts the predicted f0 stays continuous (not quantized).
+
 ---
 
 ## 20. Implementation status
@@ -1544,8 +1797,11 @@ far. It is not part of the original design contract.
 - [x] User tuning-system and scale CRUD with JSON persistence.
 - [x] Built-in tuning presets are editable; edited built-ins persist as
   overrides and can be reset to the shipped defaults.
-- [x] 17-EDT prefers the “Uranian Decatonic” scale when present (user-added or
-  built-in), then the Uranian Diatonic reference.
+- [x] A tuning system can mark any owned scale as its persisted default
+  (`defaultScaleId`, Tuning Manager → Scales → “Set as default”). New
+  projects and a fresh Apply use it. 17-EDT otherwise prefers “Uranian
+  Decatonic”, then the Uranian Diatonic reference. The saved 17-EDT library
+  marks the user's “Math” scale as the default.
 - [x] Note identity `(period, pitchIndex)`, exact `TuningTone`, fine tuning,
   placement stamps, invalid/foreign detection, clone support.
 - [x] `UProject` tuning/scale snapshots, active scale, tonic, highlighting.
@@ -1561,6 +1817,14 @@ far. It is not part of the original design contract.
 - [x] Note creation, selection, vertical movement and pitch audition by tuning
   step; 12-EDO path preserved.
 - [x] Note pitch colours and foreign/invalid hazard badge.
+- [x] New notes start with a flat pitch curve by default (no automatic
+  portamento snap), so they sound at their exact tuning pitch. Toggle in
+  Preferences → Appearance; existing notes can be flattened with
+  Reset → Reset pitch bends.
+- [x] "Reset pitch bends" also clears the PITD deviation curve over the
+  affected range, so stale loaded/rendered pitch curves no longer override
+  the notes. Pitch baking uses the exact `AdjustedTone` rather than the
+  nearest-MIDI `tone`.
 - [x] Tonic selector in the piano roll (the Key control selects the scale tonic
   for Uranian tunings and the conventional key for 12-EDO). Gutter numbers are
   scale degrees relative to that tonic.
@@ -1574,19 +1838,38 @@ far. It is not part of the original design contract.
   scales, apply to project, retune/adopt foreign notes).
 - [x] Pre-effect hash includes the exact pitch curve, so model caches
   (Enunu/Voicevox) invalidate when the tuning changes.
-- [x] Pragmatic MIDI import mapping (nearest tuning step) and a MIDI export warning.
-- [x] Exact float pitch path for the internal Worldline resampler; Hifisampler
-  remains integer-cent for now.
+- [x] Pragmatic MIDI import mapping (nearest tuning step) and 12-EDO
+  interchange warnings on MIDI and UST export. Exact tuning is preserved only
+  by `.ustx`; the rendered/audio export remains exact.
+- [x] Exact float pitch path for the internal Worldline and Hifisampler
+  resamplers. External UTAU plugins remain integer-cent by protocol.
 - [x] Core tests for tuning math, labels, colours, scales, axis, library,
   note model, commands, and persistence. UI smoke tests cover the Uranian grid
   and the tuning manager.
+- [x] Scale-manager polish: live interval-pattern validation, degree chips,
+  duplicate scale, and a persisted per-system default scale with UI.
+- [x] Note Properties pitch readout: label/degree/register, step, exact Hz, and
+  MIDI-float with nearest tone and detune.
+- [x] Scale-manager core coverage: pattern validation, duplicate, and persisted
+  default-scale tests.
+- [x] Engine verification matrix (Appendix F): Sine, Classic Worldline and
+  Hifisampler exact float paths, external-plugin limitation, and model paths.
+- [x] Gated real-singer Classic smoke test (`OPENUTAU_TEST_CLASSIC_SINGER`)
+  asserting a real voicebank receives the exact 17-EDT pitch.
+- [x] Gated DiffSinger pitch-model measurement (`OPENUTAU_TEST_SINGERS`): a
+  note 47.5 cents from either semitone is tracked as continuous f0.
+- [x] Performance/packaging: the piano-roll `UPitchAxis` is cached per tuning
+  snapshot instead of allocated on every access, and deterministic pitch
+  colours share immutable brushes instead of allocating per note per frame.
+  `global.json` pins the .NET 10 SDK (any 10.0.x feature band) so a missing SDK
+  fails clearly instead of with `NETSDK1045`. Cross-platform builds remain the
+  existing CI matrix (Windows/macOS/Linux); the tuning code is platform-agnostic.
 
 ### Still to do
 
-- [ ] Scale-manager polish (the tuning manager already hosts scale editing).
-- [ ] Note-properties frequency/identity readout beyond the compact pitch text.
-- [ ] Hifisampler exact float path (optional; external plugins remain
-  integer-cent by protocol).
-- [ ] Per-engine verification matrix (Classic, Worldline, DiffSinger, Enunu,
-  Vogen, Voicevox).
-- [ ] Full UI tests for scale-manager edge cases and a real-singer smoke test.
+- [ ] Melody Transfer Lab (role-based, function-preserving import) per §12:
+  specified but not yet implemented. Phase A is the MIDI/MusicXML role import;
+  phases B/C add chord-function analysis and polyphony/voice-leading.
+- [ ] Model-engine measurements for Enunu, Vogen and Voicevox against their
+  engines/models. DiffSinger, Classic, Worldline, Hifisampler and Sine are
+  documented and covered.

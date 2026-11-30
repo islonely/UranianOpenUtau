@@ -28,8 +28,13 @@ namespace OpenUtau.Classic.Hifisampler {
     public static class HifiSampler {
         public static float[] Resample(ResamplerItem item) {
             // item.modulation is unused, as in hifisampler.
+            // Prefer the exact float pitch so microtonal (Uranian) pitches are not
+            // rounded to whole cents; fall back to the integer UTAU array.
+            float[] pitches = item.exactPitches is { Length: > 0 }
+                ? item.exactPitches
+                : Array.ConvertAll(item.pitches, p => (float)p);
             return Resample(item.inputFile, item.tone, item.velocity, item.flags, item.offset,
-                item.consonant, item.cutoff, item.durRequired, item.volume, item.tempo, item.pitches,
+                item.consonant, item.cutoff, item.durRequired, item.volume, item.tempo, pitches,
                 item.tension, item.breathiness, item.voicing, item.gender, item.growl, new HifiSamplerConfig());
         }
 
@@ -41,6 +46,16 @@ namespace OpenUtau.Classic.Hifisampler {
         public static float[] Resample(string inputFile, int tone, int velocity,
                 IEnumerable<Tuple<string, int?, string>> flagList, double offset, double consonant,
                 double cutoff, double length, int volume, double tempo, int[] pitches,
+                float[]? tension, float[]? breathiness, float[]? voicing, float[]? gender, float[]? growl,
+                HifiSamplerConfig config) {
+            return Resample(inputFile, tone, velocity, flagList, offset, consonant, cutoff, length,
+                volume, tempo, Array.ConvertAll(pitches, p => (float)p),
+                tension, breathiness, voicing, gender, growl, config);
+        }
+
+        public static float[] Resample(string inputFile, int tone, int velocity,
+                IEnumerable<Tuple<string, int?, string>> flagList, double offset, double consonant,
+                double cutoff, double length, int volume, double tempo, float[] pitches,
                 float[]? tension, float[]? breathiness, float[]? voicing, float[]? gender, float[]? growl,
                 HifiSamplerConfig config) {
             var vocoder = HifiVocoder.Instance;
@@ -294,6 +309,12 @@ namespace OpenUtau.Classic.Hifisampler {
         /// </summary>
         public HifiSourceCurves SourceCurves(float[]? tension, float[]? breathiness, float[]? voicing,
                 float[]? gender, int tone, int[] pitches, double tempo, int hop) {
+            return SourceCurves(tension, breathiness, voicing, gender, tone,
+                Array.ConvertAll(pitches, p => (float)p), tempo, hop);
+        }
+
+        public HifiSourceCurves SourceCurves(float[]? tension, float[]? breathiness, float[]? voicing,
+                float[]? gender, int tone, float[] pitches, double tempo, int hop) {
             double step = 60.0 / (tempo * 96);
             var times = SourceTimes();
             double[] Map(float[]? curve, double defaultValue) {
@@ -349,6 +370,10 @@ namespace OpenUtau.Classic.Hifisampler {
     /// </summary>
     internal static class HifiNotePitch {
         public static double[] Render(int[] pitches, int tone, double tempo, double newStart, double[] t) {
+            return Render(Array.ConvertAll(pitches, p => (float)p), tone, tempo, newStart, t);
+        }
+
+        public static double[] Render(float[] pitches, int tone, double tempo, double newStart, double[] t) {
             var pitch = new double[pitches.Length + 1];
             for (int i = 0; i < pitches.Length; i++) {
                 pitch[i] = pitches[i] / 100.0 + tone;

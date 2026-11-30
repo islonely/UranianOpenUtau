@@ -25,6 +25,8 @@ namespace OpenUtau.UiTest {
 
                     Assert.Equal(153, model.NotesViewModel.TrackCount);
                     Assert.False(model.NotesViewModel.PitchAxis.IsTwelveEdo);
+                    // Cached per tuning snapshot, not allocated on every access.
+                    Assert.Same(model.NotesViewModel.PitchAxis, model.NotesViewModel.PitchAxis);
                     Assert.NotNull(model.NotesViewModel.ActiveScale);
                     Assert.Equal("Uranian Diatonic", model.NotesViewModel.ActiveScale!.name);
                     Assert.NotEqual("1=C", model.NotesViewModel.KeyText);

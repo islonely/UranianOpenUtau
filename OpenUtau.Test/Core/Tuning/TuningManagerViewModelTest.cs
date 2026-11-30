@@ -42,5 +42,65 @@ namespace OpenUtau.App.ViewModels {
                 }
             }
         }
+
+        [Fact]
+        public void ScalePatternPreviewValidatesLiveAndDuplicateCreatesUserScale() {
+            string directory = Path.Combine(Path.GetTempPath(), "openutau-tunings-" + Guid.NewGuid().ToString("N"));
+            string path = Path.Combine(directory, "tunings.json");
+            try {
+                var manager = new UTuningLibraryManager(path);
+                var vm = new TuningManagerViewModel(manager);
+
+                vm.NewScale();
+                vm.EditScalePattern = "2 2 1 2 1 1 2 2 2 2";
+                Assert.Contains("10 degrees", vm.EditScalePatternInfo);
+                Assert.Equal(10, vm.EditScaleDegrees.Count);
+
+                vm.EditScalePattern = "2 2";
+                Assert.Contains("17 divisions", vm.EditScalePatternInfo);
+                Assert.Empty(vm.EditScaleDegrees);
+
+                vm.EditScalePattern = "2 2 1 2 1 1 2 2 2 2";
+                vm.EditScaleName = "Math";
+                vm.SaveScale();
+                vm.DuplicateScale();
+
+                Assert.NotNull(vm.SelectedScale);
+                Assert.Contains(vm.Scales, scale => scale.name == "Math copy");
+                Assert.False(vm.SelectedScale!.builtin);
+            } finally {
+                if (Directory.Exists(directory)) {
+                    Directory.Delete(directory, true);
+                }
+            }
+        }
+
+        [Fact]
+        public void SetDefaultScaleMarksItDefaultAndPersists() {
+            string directory = Path.Combine(Path.GetTempPath(), "openutau-tunings-" + Guid.NewGuid().ToString("N"));
+            string path = Path.Combine(directory, "tunings.json");
+            try {
+                var manager = new UTuningLibraryManager(path);
+                var vm = new TuningManagerViewModel(manager);
+                var systemId = vm.SelectedSystem!.id;
+
+                vm.NewScale();
+                vm.EditScaleName = "Math";
+                vm.EditScalePattern = "2 2 1 2 1 1 2 2 2 2";
+                vm.SaveScale();
+                var scaleId = vm.SelectedScale!.id;
+
+                vm.SetDefaultScale();
+                Assert.True(vm.IsSelectedScaleDefault);
+
+                var reloaded = new UTuningLibraryManager(path);
+                Assert.Equal(scaleId, reloaded.Find(systemId)!.defaultScaleId);
+                Assert.Equal(scaleId, reloaded.Find(systemId)!.PreferredScale()!.id);
+            } finally {
+                if (Directory.Exists(directory)) {
+                    Directory.Delete(directory, true);
+                }
+            }
+        }
     }
 }

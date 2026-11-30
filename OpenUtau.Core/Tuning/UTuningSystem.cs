@@ -16,6 +16,11 @@ namespace OpenUtau.Core.Tuning {
         public string name = string.Empty;
         public UTuningConfig config = new UTuningConfig();
         public List<UScale> scales = new List<UScale>();
+        /// <summary>
+        /// Scale to use for new projects or a fresh application of this tuning.
+        /// Null falls back to <see cref="PreferredScale"/>'s built-in ordering.
+        /// </summary>
+        public string? defaultScaleId;
         public bool builtin = false;
         /// <summary>True when a built-in system has been edited and must be persisted.</summary>
         public bool overridden = false;
@@ -29,6 +34,7 @@ namespace OpenUtau.Core.Tuning {
                 name = name,
                 config = config.Clone(),
                 scales = scales.Select(scale => scale.Clone()).ToList(),
+                defaultScaleId = defaultScaleId,
                 builtin = builtin,
                 overridden = overridden,
                 createdAt = createdAt,
@@ -42,11 +48,13 @@ namespace OpenUtau.Core.Tuning {
 
         /// <summary>
         /// The scale a new project or a fresh application of this tuning should
-        /// use. Decatonic wins if present, then the Uranian diatonic reference,
-        /// then a conventional major scale, then the first scale.
+        /// use. An explicit <see cref="defaultScaleId"/> wins; otherwise
+        /// Decatonic, then the Uranian diatonic reference, then a conventional
+        /// major scale, then the first scale.
         /// </summary>
         public UScale? PreferredScale() {
-            return scales.FirstOrDefault(scale => scale.name.Contains("Decatonic", StringComparison.OrdinalIgnoreCase))
+            return FindScale(defaultScaleId)
+                ?? scales.FirstOrDefault(scale => scale.name.Contains("Decatonic", StringComparison.OrdinalIgnoreCase))
                 ?? scales.FirstOrDefault(scale => scale.name == "Uranian Diatonic")
                 ?? scales.FirstOrDefault(scale => scale.name == "Major")
                 ?? scales.FirstOrDefault();

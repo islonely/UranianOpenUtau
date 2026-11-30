@@ -39,7 +39,23 @@ namespace OpenUtau.App.ViewModels {
         [Reactive] public partial Rect Bounds { get; set; }
         public int TickCount => Part?.Duration ?? 480 * 4;
         public int TrackCount => PitchAxis.RowCount;
-        public UPitchAxis PitchAxis => new UPitchAxis(DocManager.Inst.Project.Tuning);
+        private UPitchAxis? pitchAxisCache;
+        private UTuningConfig? pitchAxisTuning;
+        /// <summary>
+        /// The axis for the current tuning, cached because it is read for every
+        /// note drawn, hit-tested and dragged. It is rebuilt only when the
+        /// project's tuning snapshot changes.
+        /// </summary>
+        public UPitchAxis PitchAxis {
+            get {
+                var tuning = DocManager.Inst.Project.Tuning;
+                if (pitchAxisCache == null || !ReferenceEquals(pitchAxisTuning, tuning)) {
+                    pitchAxisCache = new UPitchAxis(tuning);
+                    pitchAxisTuning = tuning;
+                }
+                return pitchAxisCache;
+            }
+        }
         public UScale? ActiveScale => DocManager.Inst.Project.ActiveScale;
         public int ScaleTonic => DocManager.Inst.Project.EffectiveTonicPitchIndex;
         public bool ScaleHighlighting => DocManager.Inst.Project.scaleHighlighting;

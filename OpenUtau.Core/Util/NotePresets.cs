@@ -56,6 +56,32 @@ namespace OpenUtau.Core.Util {
             Save();
         }
 
+        /// <summary>
+        /// Pitch curve for a newly created note. When
+        /// <see cref="Preferences.FlatPitchByDefault"/> is on the note has no
+        /// pitch points, so it sounds at its exact tuning pitch; the user can
+        /// still add portamento or pitch bends per note.
+        /// </summary>
+        public static UPitch CreateDefaultPitch() {
+            var pitch = new UPitch();
+            var shape = Default.DefaultPitchShape;
+            if (Preferences.Default.FlatPitchByDefault) {
+                // Flat: disable the automatic portamento snap and keep the
+                // points at the note start so the note sounds at its exact
+                // pitch for its whole duration. Two points are kept because
+                // several parts of the editor assume at least two exist.
+                pitch.snapFirst = false;
+                pitch.AddPoint(new PitchPoint(0, 0, shape));
+                pitch.AddPoint(new PitchPoint(1, 0, shape));
+                return pitch;
+            }
+            int start = Default.DefaultPortamento.PortamentoStart;
+            int length = Default.DefaultPortamento.PortamentoLength;
+            pitch.AddPoint(new PitchPoint(start, 0, shape));
+            pitch.AddPoint(new PitchPoint(start + length, 0, shape));
+            return pitch;
+        }
+
         [Serializable]
         public class SerializableNotePresets {
             public string DefaultLyric = "a";

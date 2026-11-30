@@ -107,6 +107,32 @@ namespace OpenUtau.Core.Tuning {
         }
 
         [Fact]
+        public void ExplicitDefaultScaleWinsOverNameHeuristicsAndRoundTrips() {
+            var library = UTuningLibrary.CreateDefault();
+            var system = library.Find(UTuningLibrary.DefaultSystemId)!;
+            library.AddScale(system.id, new UScale {
+                id = "user-math",
+                name = "Math",
+                divisions = 17,
+                degrees = new[] { 0, 2, 4, 5, 7, 8, 9, 11, 13, 15 },
+            });
+            library.SetDefaultScale(system.id, "user-math");
+
+            Assert.True(system.overridden);
+            Assert.Equal("user-math", system.PreferredScale()!.id);
+
+            var restored = UTuningLibrary.FromJson(library.ToJson());
+            var restoredSystem = restored.Find(UTuningLibrary.DefaultSystemId)!;
+            Assert.Equal("user-math", restoredSystem.defaultScaleId);
+            Assert.Equal("user-math", restoredSystem.PreferredScale()!.id);
+
+            // Deleting the default scale clears the pointer and falls back safely.
+            restored.DeleteScale(restoredSystem.id, "user-math");
+            Assert.Null(restoredSystem.defaultScaleId);
+            Assert.NotNull(restoredSystem.PreferredScale());
+        }
+
+        [Fact]
         public void StampMatchesMathAndIgnoresName() {
             var system = UTuningLibrary.CreateDefault().DefaultSystem();
             var stamp = system.CreateStamp();

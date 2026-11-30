@@ -96,14 +96,33 @@
               <TextBox Text="{Binding EditScaleName}" IsEnabled="{Binding IsScaleEditable}"/>
               <TextBlock Text="Interval pattern (wrap-inclusive, must total divisions)"/>
               <TextBox Text="{Binding EditScalePattern}" IsEnabled="{Binding IsScaleEditable}"/>
+              <TextBlock Text="{Binding EditScalePatternInfo}" FontSize="11" Opacity="0.8" TextWrapping="Wrap"/>
+              <ItemsControl ItemsSource="{Binding EditScaleDegrees}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel Orientation="Horizontal"/>
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ScaleDegreeChip">
+                    <Border Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
+                            CornerRadius="3" Padding="5,1" Margin="0,0,4,4">
+                      <TextBlock Text="{Binding Label}" FontSize="11"/>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
               <TextBlock Text="Default tonic pitch index"/>
               <TextBox Text="{Binding EditScaleTonic}" IsEnabled="{Binding IsScaleEditable}"/>
               <TextBlock Text="{Binding ScaleError}" Foreground="#d97706" TextWrapping="Wrap"/>
             </StackPanel>
             <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal" Spacing="4" Margin="0,6,0,0">
               <Button Content="New scale" Click="OnNewScale"/>
+              <Button Content="Duplicate scale" Click="OnDuplicateScale" IsEnabled="{Binding CanSetDefaultScale}"/>
               <Button Content="Save scale" Click="OnSaveScale" IsEnabled="{Binding IsScaleEditable}"/>
               <Button Content="Delete scale" Click="OnDeleteScale" IsEnabled="{Binding CanDeleteScale}"/>
+              <Button Content="Set as default" Click="OnSetDefaultScale" IsEnabled="{Binding CanSetDefaultScale}"/>
+              <TextBlock Text="Default" IsVisible="{Binding IsSelectedScaleDefault}" VerticalAlignment="Center" Opacity="0.7"/>
             </StackPanel>
           </Grid>
         </HeaderedContentControl>

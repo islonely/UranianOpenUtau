@@ -121,6 +121,7 @@ namespace OpenUtau.App.ViewModels {
         [Reactive] public partial bool ShowIcon { get; set; }
         [Reactive] public partial bool ShowGhostNotes { get; set; }
         [Reactive] public partial bool NoteHoverGlow { get; set; }
+        [Reactive] public partial bool FlatPitchByDefault { get; set; }
         [Reactive] public partial bool ReduceAnimations { get; set; }
         [Reactive] public partial bool ShowPlaybackNoteHighlight { get; set; }
         [Reactive] public partial bool ShowPlaybackNoteBounce { get; set; }
@@ -246,6 +247,7 @@ namespace OpenUtau.App.ViewModels {
             ShowIcon = Preferences.Default.ShowIcon;
             ShowGhostNotes = Preferences.Default.ShowGhostNotes;
             NoteHoverGlow = Preferences.Default.NoteHoverGlow;
+            FlatPitchByDefault = Preferences.Default.FlatPitchByDefault;
             ReduceAnimations = Preferences.Default.ReduceAnimations;
             ShowPlaybackNoteHighlight = Preferences.Default.ShowPlaybackNoteHighlight;
             ShowPlaybackNoteBounce = Preferences.Default.ShowPlaybackNoteBounce;
@@ -416,6 +418,12 @@ namespace OpenUtau.App.ViewModels {
                     Preferences.Default.NoteHoverGlow = noteHoverGlow;
                     Preferences.Save();
                     MessageBus.Current.SendMessage(new NotesRefreshEvent());
+                });
+            this.WhenAnyValue(vm => vm.FlatPitchByDefault)
+                .Skip(1)
+                .Subscribe(flatPitch => {
+                    Preferences.Default.FlatPitchByDefault = flatPitch;
+                    Preferences.Save();
                 });
             this.WhenAnyValue(vm => vm.ShowPlaybackNoteHighlight)
                 .Skip(1)

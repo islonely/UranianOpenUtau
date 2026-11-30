@@ -149,6 +149,9 @@ namespace OpenUtau.Classic {
             using (var stream = new MemoryStream()) {
                 using (var writer = new BinaryWriter(stream)) {
                     writer.Write(resampler.ToString());
+                    if (resampler is HifisamplerResampler) {
+                        writer.Write(HifisamplerResampler.HashVersion);
+                    }
                     writer.Write(inputFile);
                     writer.Write(tone);
 

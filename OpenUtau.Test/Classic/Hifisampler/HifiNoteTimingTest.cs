@@ -132,5 +132,12 @@ namespace OpenUtau.Classic.Hifisampler {
             Assert.Equal(60, pitch[^1], 9);
             Assert.Equal(60, HifiNotePitch.Render(pitches, 60, 120, 0.05, new[] { 0.05 + 8 * step })[0], 9);
         }
+
+        [Fact]
+        public void ExactFloatPitchIsNotRoundedToCents() {
+            var pitches = Enumerable.Repeat(50.4f, 8).ToArray();
+            var pitch = HifiNotePitch.Render(pitches, 60, 120, 0.05, new[] { 0.05 });
+            Assert.Equal(60 + pitches[0] / 100.0, pitch[0], 9);
+        }
     }
 }

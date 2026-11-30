@@ -99,6 +99,12 @@ namespace OpenUtau.Core.Tuning {
             return removed;
         }
 
+        public UTuningSystem SetDefaultScale(string systemId, string? scaleId) {
+            var system = Library.SetDefaultScale(systemId, scaleId);
+            Save();
+            return system;
+        }
+
         public UTuningSystem DefaultSystem() {
             return Library.DefaultSystem();
         }

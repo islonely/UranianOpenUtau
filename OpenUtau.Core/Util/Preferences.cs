@@ -233,6 +233,13 @@ namespace OpenUtau.Core.Util {
             public bool ShowIcon = true;
             public bool ShowGhostNotes = true;
             public bool NoteHoverGlow = true;
+            /// <summary>
+            /// When true, newly created notes (and "Reset pitch bends") get a
+            /// flat pitch curve with no default portamento points, so the note
+            /// sounds at its exact tuning pitch. Pitch bends/portamento can
+            /// still be added per note. Default: flat.
+            /// </summary>
+            public bool FlatPitchByDefault = true;
             public bool ReduceAnimations = false;
             public bool ShowPlaybackNoteHighlight = true;
             public bool ShowPlaybackNoteBounce = false;

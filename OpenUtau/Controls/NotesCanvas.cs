@@ -16,6 +16,20 @@ using ReactiveUI.Primitives;
 
 namespace OpenUtau.App.Controls {
     class NotesCanvas : Control {
+        // Pitch colours are deterministic, so the brushes can be shared across
+        // frames instead of allocating one per note on every render.
+        static readonly Dictionary<int, IBrush> pitchBrushCache = new();
+        static readonly IBrush foreignNoteBrush = new ImmutableSolidColorBrush(Color.FromRgb(96, 96, 100));
+
+        static IBrush CachedPitchBrush(byte r, byte g, byte b) {
+            int key = (r << 16) | (g << 8) | b;
+            if (!pitchBrushCache.TryGetValue(key, out var brush)) {
+                brush = new ImmutableSolidColorBrush(Color.FromRgb(r, g, b));
+                pitchBrushCache[key] = brush;
+            }
+            return brush;
+        }
+
         public static readonly DirectProperty<NotesCanvas, double> TickWidthProperty =
             AvaloniaProperty.RegisterDirect<NotesCanvas, double>(
                 nameof(TickWidth),
@@ -571,11 +585,11 @@ namespace OpenUtau.App.Controls {
             } else if (hasError) {
                 brush = ThemeManager.NeutralAccentBrushSemi;
             } else if (foreign || invalid) {
-                brush = new SolidColorBrush(Color.FromRgb(96, 96, 100));
+                brush = foreignNoteBrush;
             } else if (project.UsesUranianGrid) {
                 int row = Math.Clamp(viewModel.NoteRow(note), 0, viewModel.TrackCount - 1);
                 var color = viewModel.PitchAxis.ColorForRow(row);
-                brush = new SolidColorBrush(Color.FromRgb(color.R, color.G, color.B));
+                brush = CachedPitchBrush(color.R, color.G, color.B);
             } else {
                 brush = ThemeManager.AccentBrush1;
             }
@@ -673,7 +687,7 @@ namespace OpenUtau.App.Controls {
             if (project.UsesUranianGrid && !selectedNotes.Contains(note) && !hasError && !foreign && !invalid) {
                 int row = Math.Clamp(viewModel.NoteRow(note), 0, viewModel.TrackCount - 1);
                 var color = viewModel.PitchAxis.ColorForRow(row);
-                lyricBrush = new SolidColorBrush(Color.FromRgb(color.TextR, color.TextG, color.TextB));
+                lyricBrush = CachedPitchBrush(color.TextR, color.TextG, color.TextB);
             }
             var textLayout = TextLayoutCache.Get(displayLyric, lyricBrush, txtsize,
                 useUiFont: Preferences.Default.UseUiFontForNotes);
