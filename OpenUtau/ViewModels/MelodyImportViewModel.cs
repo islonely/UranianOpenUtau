@@ -33,6 +33,7 @@ namespace OpenUtau.App.ViewModels {
         public ObservableCollection<MelodyPartChoice> SourceParts { get; } = new();
         [Reactive] public partial int SourcePartIndex { get; set; } = -1;
         [Reactive] public partial bool ImportAllTracks { get; set; }
+        [Reactive] public partial bool AvoidVoiceCrossing { get; set; }
 
         public ObservableCollection<string> Systems { get; } = new();
         private int systemIndex = -1;
@@ -82,6 +83,7 @@ namespace OpenUtau.App.ViewModels {
                 KeyTonics.Add(name);
             }
             ImportAllTracks = settings.ImportAllTracks;
+            AvoidVoiceCrossing = settings.AvoidVoiceCrossing;
             MappingStrategyIndex = (int)settings.MappingStrategy;
             RoleLayerIndex = (int)settings.RoleLayer;
             DirectionIndex = (int)settings.Direction;
@@ -215,6 +217,7 @@ namespace OpenUtau.App.ViewModels {
             settings.Chromatic = (MelodyFallbackPolicy)ChromaticIndex;
             settings.Preview = PreviewEnabled;
             settings.ImportAllTracks = ImportAllTracks;
+            settings.AvoidVoiceCrossing = AvoidVoiceCrossing;
 
             try {
                 allResults.Clear();
@@ -223,6 +226,8 @@ namespace OpenUtau.App.ViewModels {
                         allResults.Add(MelodyImporter.Import(
                             source, choice.Part, FilePath, settings, system, scale, TonicIndex));
                     }
+                    MelodyVoiceLeading.Apply(allResults.Select(item => item.Mapping),
+                        system.config, settings.AvoidVoiceCrossing);
                     result = allResults.FirstOrDefault();
                     BuildPreviewAll();
                     int mapped = allResults.Sum(item => item.Mapping.Notes.Count(note => !note.Skipped));
@@ -232,6 +237,7 @@ namespace OpenUtau.App.ViewModels {
                         : "No notes could be mapped with the current settings.";
                 } else {
                     result = MelodyImporter.Import(source, part, FilePath, settings, system, scale, TonicIndex);
+                    MelodyVoiceLeading.Apply(new[] { result!.Mapping }, system.config, settings.AvoidVoiceCrossing);
                     BuildPreview();
                     CanApply = result.Mapping.Notes.Any(note => !note.Skipped);
                     Status = CanApply

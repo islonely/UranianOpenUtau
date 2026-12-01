@@ -31,6 +31,7 @@ namespace OpenUtau.Core.Melody {
         public int MaxLeapSteps = 0;
 
         public bool ImportAllTracks = false;
+        public bool AvoidVoiceCrossing = true;
         public bool CarryLyrics = true;
         public bool CarryVelocity = true;
         public bool CarryDuration = true;
@@ -54,6 +55,7 @@ namespace OpenUtau.Core.Melody {
                 Reanchor = Reanchor,
                 MaxLeapSteps = MaxLeapSteps,
                 ImportAllTracks = ImportAllTracks,
+                AvoidVoiceCrossing = AvoidVoiceCrossing,
                 CarryLyrics = CarryLyrics,
                 CarryVelocity = CarryVelocity,
                 CarryDuration = CarryDuration,

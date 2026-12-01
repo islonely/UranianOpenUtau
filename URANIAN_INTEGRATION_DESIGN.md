@@ -1159,9 +1159,9 @@ This is the previously deferred Lab, now specified. The first release covers a
 monophonic melody; polyphony and full chord/voice-leading work are phased.
 
 **Status:** Phase A, chord/roman-numeral analysis, modulation-aware MusicXML key
-sections, and multi-track (one target track per source part) import are
-implemented in this fork (see §20). Voice-leading constraints, velocity carry,
-and sidecar analysis remain.
+sections, multi-track (one target track per source part) import, and a
+no-voice-crossing guard are implemented in this fork (see §20). Velocity carry,
+sidecar analysis, and richer voice-leading constraints remain.
 
 ### 12.1 Scope and objective
 
@@ -1293,6 +1293,7 @@ is shown even when the import did not prompt.
 |---|---|---|
 | Melody track | auto / ask / specific | auto (highest mean pitch) |
 | Import all source tracks | on / off | off (one melodic line) |
+| Avoid voice crossing | on / off | on |
 | Key/tonic | MusicXML / auto-detect / fixed | all MusicXML key changes, else auto |
 | Role layer | degree only / degree + function | degree only |
 | Mapping strategy | role-first / degree-first / hybrid | role-first with degree fallback |
@@ -1882,11 +1883,14 @@ far. It is not part of the original design contract.
   section using the current time signature; MIDI still uses windowed detection.
 - [x] Melody Lab multi-track import: "Import all source tracks" maps and adds
   one target track per source part, still as one undo group.
+- [x] Melody Lab voice-leading guard: at each onset, mapped voices keep their
+  source low-to-high order by shifting crossing voices by whole periods, which
+  preserves each note's role/pitch class. Toggleable (default on).
 
 ### Still to do
 
-- [ ] Melody Transfer Lab Phase C: voice-leading constraints, velocity carry,
-  and sidecar analysis.
+- [ ] Melody Transfer Lab Phase C (rest): velocity carry, sidecar analysis,
+  and richer voice-leading constraints.
 - [ ] Model-engine measurements for Enunu, Vogen and Voicevox against their
   engines/models. DiffSinger, Classic, Worldline, Hifisampler and Sine are
   documented and covered.

@@ -124,6 +124,33 @@ namespace OpenUtau.Core.Melody {
         }
 
         [Fact]
+        public void VoiceLeadingKeepsSourceOrderWithoutChangingPitchClass() {
+            var tuning = UTuningConfig.CreateSeventeenEdt();
+            var lower = new MappedMelodyNote {
+                Analyzed = new AnalyzedMelodyNote {
+                    Source = new SourceMelodyNote { AbsolutePosition = 0, Midi = 60 },
+                },
+                Step = 10,
+            };
+            var upper = new MappedMelodyNote {
+                Analyzed = new AnalyzedMelodyNote {
+                    Source = new SourceMelodyNote { AbsolutePosition = 0, Midi = 67 },
+                },
+                Step = 5,
+            };
+            var result = new MelodyMappingResult();
+            result.Notes.Add(lower);
+            result.Notes.Add(upper);
+
+            MelodyVoiceLeading.Apply(new[] { result }, tuning, enabled: true);
+
+            Assert.Equal(10, lower.Step);
+            Assert.Equal(5 + tuning.divisions, upper.Step);
+            Assert.Equal(5, tuning.SplitStep(upper.Step).pitchIndex);
+            Assert.Contains("voice-leading", upper.Flags);
+        }
+
+        [Fact]
         public void MusicXmlKeyChangesBecomeTimedSections() {
             string path = Path.Combine(Path.GetTempPath(), "openutau-keys-" + Guid.NewGuid().ToString("N") + ".musicxml");
             try {

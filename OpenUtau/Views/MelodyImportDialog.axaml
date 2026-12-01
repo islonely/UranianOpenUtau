@@ -32,7 +32,8 @@
       <ToggleSwitch Grid.Column="10" IsChecked="{Binding KeyMinor}" OnContent="Minor" OffContent="Major"/>
     </Grid>
 
-    <Grid Grid.Row="2" ColumnDefinitions="*,16,*" Margin="8,0,8,6">
+    <ScrollViewer Grid.Row="2" MaxHeight="420" VerticalScrollBarVisibility="Auto" Margin="8,0,8,6">
+    <Grid ColumnDefinitions="*,16,*">
       <StackPanel Grid.Column="0" Spacing="4">
         <TextBlock Text="Target tuning system"/>
         <ComboBox ItemsSource="{Binding Systems}" SelectedIndex="{Binding SystemIndex}"/>
@@ -93,14 +94,16 @@
           <TextBlock Text="Preview before applying" VerticalAlignment="Center"/>
           <ToggleSwitch Grid.Column="1" IsChecked="{Binding PreviewEnabled}"/>
         </Grid>
+        <CheckBox Content="Avoid voice crossing" IsChecked="{Binding AvoidVoiceCrossing}"
+                  Margin="0,4,0,0"/>
       </StackPanel>
     </Grid>
-
-    <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
-                  Margin="8,0,8,6">
-      <TextBox Text="{Binding PreviewText}" IsReadOnly="True" AcceptsReturn="True"
-               FontFamily="Consolas" FontSize="11"/>
     </ScrollViewer>
+
+    <TextBox Name="PreviewBox" Grid.Row="3" Text="{Binding PreviewText}" IsReadOnly="True" AcceptsReturn="True"
+             TextWrapping="NoWrap" VerticalContentAlignment="Top" MinHeight="140"
+             FontFamily="Consolas" FontSize="11" Margin="8,0,8,6"
+             Background="{DynamicResource SystemControlBackgroundAltHighBrush}"/>
 
     <Grid Grid.Row="4" ColumnDefinitions="*,Auto,8,Auto,8,Auto" Margin="8,0,8,8">
       <TextBlock Text="{Binding Status}" VerticalAlignment="Center" TextWrapping="Wrap"/>
